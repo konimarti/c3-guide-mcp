@@ -4,7 +4,7 @@ on:
     tags: ['v*']
   workflow_dispatch:     # dry run: builds and packages, uploads the files as artifacts, publishes nothing
 env:
-  C3C_VERSION: v0.8.6              # the snapshot in data/corpus.dat and the tests belong to exactly this compiler
+  C3C_VERSION: v0.8.7              # the snapshot in data/corpus.dat and the tests belong to exactly this compiler
 permissions:
   contents: read         # the build jobs only read; `publish` below asks for write
 jobs:
@@ -79,7 +79,7 @@ jobs:
         shell: bash
         run: |
           set -e
-          name="c3-guide-mcp-${GITHUB_REF_NAME}-c3c0.8.6-${{ matrix.target }}"
+          name="c3-guide-mcp-${GITHUB_REF_NAME}-c3c0.8.7-${{ matrix.target }}"
           mkdir "$name"
           exe=c3-guide-mcp; [ "$RUNNER_OS" = Windows ] && exe=c3-guide-mcp.exe
           cp "build/$exe" LICENSE NOTICE README.md "$name/"
@@ -109,5 +109,5 @@ jobs:
           cat SHA256SUMS
           pre=""; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" c3-guide-mcp-* SHA256SUMS --repo "$GITHUB_REPOSITORY" $pre \
-            --title "$GITHUB_REF_NAME (c3c 0.8.6)" \
-            --notes "Prebuilt c3-guide-mcp for c3c 0.8.6 (Linux x64, macOS arm64, Windows x64). Unpack, point your MCP client at the binary, set C3C to your c3c if it is not on PATH (c3_check, c3_test and c3_run need it; c3_lookup and c3_search work without). Verify with SHA256SUMS."
+            --title "$GITHUB_REF_NAME (c3c 0.8.7)" \
+            --notes "Prebuilt c3-guide-mcp for c3c 0.8.7 (Linux x64, macOS arm64, Windows x64). Unpack, point your MCP client at the binary, set C3C to your c3c if it is not on PATH (c3_check, c3_test and c3_run need it; c3_lookup and c3_search work without). Verify with SHA256SUMS."
