@@ -3,7 +3,7 @@ import c3guide::util;
 import std::sort, std::io::file, std::io::path, std::collections::list, std::collections::object, std::encoding::json;
 
 // What project.json says a project is made of: the files its `sources` patterns stand for and the libraries it depends on.
-// The patterns are expanded the way c3c 0.8.6 expands them (target_expand_source_names and file_add_wildcard_files in
+// The patterns are expanded the way c3c 0.8.7 expands them (the same as 0.8.6) (target_expand_source_names and file_add_wildcard_files in
 // its src/utils/file_utils.c; the probes are in docs/MAINTAINING.md): this is also what the guard (src/guard.c3) reads, so
 // a file c3c compiles is a file the guard sees.
 //  - a name that ends in `/*` (or is `*`) stands for the files of that folder, one ending in `/**` (or `**`) for the folder

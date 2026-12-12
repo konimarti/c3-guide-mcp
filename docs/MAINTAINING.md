@@ -35,7 +35,7 @@ For people who change or release the server. Users: see the [README](../README.m
 - The version lives only in `project.json` (read as `env::PROJECT_VERSION`); change it only with the maintainer's OK.
 - `C3_DIR=/path/to/c3 c3c test c3-guide-mcp` fails if the grammar cannot parse a file of that standard library.
 - Files the grammar cannot parse yet are listed in `KNOWN_UNPARSED` in `test/outline_test.c3`; delete an entry when it parses.
-- Manual examples the compiler contradicts are corrected by `ERRATA` in `scripts/gen_corpus.py`.
+- Manual examples the compiler contradicts are corrected by `ERRATA` in `scripts/gen_corpus.py`; what the compiler has and the manual does not name (`$featdef` in 0.8.7) is added by `MISSING_IN_MANUAL` there, until the manual names it.
 
 ## Recipes
 
@@ -66,9 +66,9 @@ sh test/version_check.sh                   # version and CI pins
 
 - c3c and the programs it builds run in a fresh scratch directory with a reduced environment (`KEEP_ENV` in `src/proc.c3`).
 - `c3_check` runs `c3c --trust=none --no-obj` and type-checks only, so nothing is emitted, linked or run.
-- Snippets with `$embed`, `$include` or `$exec` are refused before they reach the compiler.
+- Snippets with `$embed`, `$include` or `$exec` are refused before they reach the compiler; c3c 0.8.7 allows absolute `$include` paths, and the guard checks them like `$embed` (a computed path is refused).
 - `src/guard.c3` reads exactly the files c3c would compile and refuses any compile-time read that leaves the project.
-- Source patterns expand as in c3c 0.8.6 (`sources::expand_pattern`): `dir/*` is one folder, `dir/**` and a plain folder name are the whole tree, dot names are skipped.
+- Source patterns expand as in c3c 0.8.7 (`sources::expand_pattern`; the same since 0.8.6): `dir/*` is one folder, `dir/**` and a plain folder name are the whole tree, dot names are skipped.
 - A pattern the guard cannot expand like c3c makes it scan the whole tree and say so.
 - `c3_test` and `c3_run` of a project are not guarded, because they run the project's own code anyway.
 - Every c3c run has a deadline and capped output, and everything under the scratch directory is killed at the deadline.

@@ -5,7 +5,7 @@
 - Checks code with your compiler and adds a hint that names the fix.
 - Runs your tests and returns only the failures.
 - Looks up any name in your project, its libraries and the standard library.
-- Signatures come from your `c3c`; the manual and release notes are those of 0.8.6.
+- Signatures come from your `c3c`; the manual and release notes are those of 0.8.7.
 
 A model with a shell could grep the stdlib and run `c3c` itself. This does it in one step, with less noise.
 
@@ -27,7 +27,7 @@ One small binary for any MCP client: Claude Code, Claude Desktop, Cursor, VS Cod
 
 ## Install
 
-Download the binary from [Releases](https://github.com/konimarti/c3-guide-mcp/releases) and install [c3c](https://github.com/c3lang/c3c/releases) 0.8.6. Then give your client the server entry and the rules in [AGENTS.md](integrations/AGENTS.md), which tell the model to use the tools.
+Download the binary from [Releases](https://github.com/konimarti/c3-guide-mcp/releases) and install [c3c](https://github.com/c3lang/c3c/releases) 0.8.7. Then give your client the server entry and the rules in [AGENTS.md](integrations/AGENTS.md), which tell the model to use the tools.
 
 `c3-guide-mcp --doctor` shows what each client has: the server entry and whether its rules mention the c3 tools.
 
@@ -69,7 +69,7 @@ env = { C3C = "/path/to/c3c" }
 
 ## Build from source
 
-You need [c3c](https://github.com/c3lang/c3c) 0.8.6 and a C compiler:
+You need [c3c](https://github.com/c3lang/c3c) 0.8.7 and a C compiler:
 
 ```
 git clone --recurse-submodules https://github.com/konimarti/c3-guide-mcp
