@@ -20,7 +20,7 @@ const Call[*] CALLS = {
 	// --- search
 	{ "syntax", "type-properties", "", "alignment", "", false },
 	{ "syntax", "assignable", "", "$assignable", "", false },
-	{ "changes", "0.8.6", "", "0.8.6", "", false },
+	{ "changes", "0.8.7", "", "0.8.7", "", false },
 	{ "changes", "0.8.5", "", "0.8.5", "", false },
 	{ "changes", "multiply by 1.5", "", "", "release 1.5", false },
 	{ "changes", "foreach", "", "foreach", "", false },

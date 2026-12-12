@@ -65,14 +65,11 @@ CWD = os.getcwd()
 # Statements of the manual that the compiler contradicts, checked by hand. (old text, corrected text). A correction
 # whose old text is gone (the manual was fixed) is reported, then dropped from this list.
 ERRATA = [
-    # `$assignable` was removed in 0.8.0 ("Removed deprecated `$assignable`" in the release notes); the 0.8.6 manual still uses it
-    # in two examples. `$defined(Type v = expr)` asks the same thing (checked with c3c 0.8.6: both examples compile and run).
-    ('@require $assignable(resource.open(), void*)',
-     '@require $defined(void* p = resource.open())   // [c3-guide-mcp: the manual wrote $assignable(resource.open(), void*); $assignable was removed in 0.8.0]'),
-    ('@require $assignable(1, TypeB) && $assignable(1, TypeC)\n @require $assignable((TypeB)1, TypeA) && $assignable((TypeC)1, TypeA)',
-     '@require $defined(TypeB b = 1) && $defined(TypeC c = 1)\n @require $defined(TypeA a1 = (TypeB)1) && $defined(TypeA a2 = (TypeC)1)\n// [c3-guide-mcp: the manual wrote $assignable(x, T); $assignable was removed in 0.8.0, $defined(T v = x) asks the same]'),
-    ('@require "$assignable((TypeB)1, TypeA) && $assignable((TypeC)1, TypeA)" violated.',
-     '@require "$defined(TypeA a1 = (TypeB)1) && $defined(TypeA a2 = (TypeC)1)" violated.'),
+    # Checked with c3c 0.8.7: the manual's `typedef` example takes literals as converting, and says a type has `.len`; the compiler does not.
+    ('Foo f = 0; // Valid since 0 converts to an int.\nf = f + 1;',
+     'Foo f = (Foo)0; // [c3-guide-mcp: the manual wrote `Foo f = 0;` and `f = f + 1;`; a typedef type takes no literal without a cast (c3c 0.8.7)]\nf = f + (Foo)1;'),
+    ('int len1 = int[4].len; // 4\nint[3] a = { 1, 2, 3 };',
+     'int[4] a4;\nint len1 = a4.len; // 4   [c3-guide-mcp: the manual wrote int[4].len; a type has no .len (c3c 0.8.7)]\nint[3] a = { 1, 2, 3 };'),
 ]
 
 def apply_errata(text):

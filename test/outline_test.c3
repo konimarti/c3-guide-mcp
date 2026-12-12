@@ -338,7 +338,7 @@ fn void refs_are_uses_in_code_not_in_strings_or_comments() @test
 fn void refs_search_the_installed_standard_library() @test
 {
 	if (compiler::stdlib_root().len == 0) return;
-	String r = outline::refs_reply("is_dir", "", true, 5);
+	String r = outline::refs_reply("is_dir", "", true, 30);
 	assert(r.contains("use(s) of 'is_dir'") && r.contains("io/path.c3"), "%s", r);
 }
 
