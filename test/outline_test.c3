@@ -129,14 +129,21 @@ struct KnownUnparsed
 	String since;       // the c3c release it was found with
 }
 
-// Standard library files the vendored grammar (tree-sitter-c3 v0.13.0, upstream HEAD) cannot parse yet. The test below fails for any OTHER
+// Standard library files the vendored grammar (tree-sitter-c3 v0.13.1) cannot parse yet. The test below fails for any OTHER
 // file, and fails when a listed file does parse (the grammar caught up: delete its entry here). See MAINTAINING.md, "grammar".
 const KnownUnparsed[*] KNOWN_UNPARSED = {
-	{ "libc/libc.c3", "`$feat(WIN32 & X86_64)`: `&` inside `$feat(...)` (macro jmpbuf_alignment)", "0.8.6" },
+	{ "threads/thread.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
+	{ "core/logging.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
+	{ "core/mem.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
+	{ "core/env.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
+	{ "core/allocators/temp_allocator.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
+	{ "_nolibc/nolibc.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
+	{ "gfx/gfx.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
+	{ "crypto/argon2.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
 };
 
 // the smallest program with it: while this stays incomplete, the entry above is needed
-const String KNOWN_CONSTRUCT = "macro int f() => $feat(WIN32 & X86_64);\nfn void after() {}\n";
+const String KNOWN_CONSTRUCT = "<* a flag *>\n$featdef MY_FLAG;\nfn void after() {}\n";
 
 fn bool is_known(String f) @local
 {
@@ -168,7 +175,8 @@ fn void the_grammar_parses_the_stdlib_of_the_c3c_it_targets() @test
 fn void the_known_unparsed_construct_is_still_unparsed() @test
 {
 	// without C3_DIR: the entry in KNOWN_UNPARSED is only right while this is incomplete
-	assert(outline::outline_source(KNOWN_CONSTRUCT).contains("may be incomplete"), "the grammar parses `$feat(A & B)` now: remove libc/libc.c3 from KNOWN_UNPARSED");
+	assert(outline::outline_source(KNOWN_CONSTRUCT).contains("may be incomplete"), "the grammar parses `$featdef` now: remove the files with it from KNOWN_UNPARSED");
+	assert(!outline::outline_source("macro int f() => $feat(WIN32 & X86_64);\nfn void after() {}\n").contains("incomplete"), "`$feat(A & B)` parses since tree-sitter-c3 v0.13.1");
 	assert(!outline::outline_source("macro int f() => $feat(WIN32);\nfn void after() {}\n").contains("incomplete"), "the plain form must parse");
 }
 
@@ -524,4 +532,11 @@ fn void sources_without_a_src_folder_are_the_only_ones_scanned() @test
 	file::save(string::tformat("%s/src/s.c3", root), "module s;\nfn void in_src() {}\n")!!;
 	assert(outline::project_lookup(root, "in_src", 10, &count, &scope).contains("src/s.c3"));
 	assert(outline::refs_reply("should_not_be_found", root, false, 10).contains("is not used"));
+}
+
+fn void a_file_with_a_featdef_keeps_its_other_declarations() @test
+{
+	// tree-sitter-c3 has no `$featdef`: the line is skipped, the declarations around it are still listed and marked incomplete
+	String o = outline::outline_source("module m;\nfn void before() {}\n<* a flag *>\n$featdef MY_FLAG;\nfn void after() {}\n");
+	assert(o.contains("before()") && o.contains("after()") && o.contains("may be incomplete"), "%s", o);
 }
