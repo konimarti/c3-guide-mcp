@@ -72,6 +72,21 @@ ERRATA = [
      'int[4] a4;\nint len1 = a4.len; // 4   [c3-guide-mcp: the manual wrote int[4].len; a type has no .len (c3c 0.8.7)]\nint[3] a = { 1, 2, 3 };'),
 ]
 
+# What the 0.8.7 compiler has and the 0.8.7 manual does not mention (title, text); an entry is dropped, with a report,
+# once the manual names the word. Checked with c3c 0.8.7 (release notes: "Add `$featdef` to define the definable features";
+# the standard library uses it in core/logging.c3, core/env.c3 and gfx/gfx.c3).
+MISSING_IN_MANUAL = [
+    ("$featdef", "7_3 Compile Time > 7_3_2 Compile time functions > `$featdef`",
+     "#### `$featdef`\n\nDeclares (defines) a feature flag that `$feat(NAME)` and `@feat(NAME)` can test (0.8.7+). It is a top-level declaration; "
+     "a `<* ... *>` comment before it describes the feature. `$featdef NAME;` is off unless the command line gives `-D NAME`. "
+     "`$featdef NAME = expr;` is on when the feature expression is true (features and `&`, `|`, `!`, parentheses, as in `@feat`) "
+     "and may be declared only once in a program.\n\n"
+     "```c3\n<* Use the old pool *>\n$featdef MY_OLD_POOL;\n\n<* Do not use X11 *>\n$featdef MY_NO_X11;\n\n"
+     "<* Drawing is on for these platforms *>\n$featdef MY_GFX = (MACOS | WIN32) | (LINUX & !MY_NO_X11);\n```\n\n"
+     "Testing a feature that no `$featdef` (or the compiler itself, like `WIN32`) defines is deprecated and warns "
+     "\"This feature has not been defined, use $featdef to define it\"."),
+]
+
 def apply_errata(text):
     for old, new in ERRATA:
         if old in text:
@@ -209,6 +224,12 @@ def main():
     seen = {p for p, _ in manual}
     manual = [(p, b) for p, b in manual if not p.lower().endswith("table of contents") and "Table of Contents" not in p]
     recs += [rec("doc", p, b) for p, b in manual]
+    whole = " ".join(b for _, b in manual)
+    for word, title, body in MISSING_IN_MANUAL:
+        if word in whole:
+            print("not needed any more (the manual has it): " + word)
+        else:
+            recs.append(rec("doc", title, body))
     if len(sys.argv) > 2:
         extra = [(p, b) for p, b in chunk_md(open(sys.argv[2], encoding="utf-8").read()) if p not in seen and "Table of Contents" not in p]
         recs += [rec("doc", p + " [all.md]", b) for p, b in extra]

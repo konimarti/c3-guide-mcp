@@ -1,6 +1,6 @@
 module c3guide::test::tools;
 import c3guide::compiler;
-import c3guide::tools, c3guide::util, std::os::env, c3guide::search, c3guide::check, c3guide::test::support;
+import c3guide::hints, c3guide::tools, c3guide::util, std::os::env, c3guide::search, c3guide::check, c3guide::test::support;
 import std::time::clock;
 
 const sz MAX_TEXT = 3600;   // reply cap (3200) plus the cut marker
@@ -418,4 +418,18 @@ fn void a_decimal_in_a_query_is_not_a_version() @test
 	assert(tools::changes_reply("0.8.0 renamed", 3).starts_with("### 0.8.0"));
 	// a question with a release the snapshot lacks still falls back to the general search
 	assert(!tools::c3_search("what changed for fault in 9.9", "all").contains("no notes for it"));
+}
+
+// `$featdef` (c3c 0.8.7) is in the compiler's keyword list, and the manual does not name it: the snapshot adds the entry.
+fn void featdef_is_a_known_keyword_with_an_explanation() @test
+{
+	assert(tools::c3_search("$featdef", "all").contains("`$featdef`"), "found by name in search");
+	if (tools::in_list("keywords", "$featdef"))   // an older c3c on the PATH does not list it
+	{
+		String r = tools::symbol_reply("$featdef");
+		assert(r.contains("keyword") && r.contains("$featdef NAME") && r.contains("-D NAME"), "%s", r);
+		assert(tools::c3_search("$featdef", "syntax").contains("$featdef"), "found in the compiler's keyword list");
+	}
+	hints::Rewrite w = hints::rewrite("module m;\n<* a flag *>\n$featdef MY_FLAG;\n$featdef BOTH = MY_FLAG | WIN32;\nfn void f() {}\n");
+	assert(w.count == 0 && w.code.contains("$featdef BOTH = MY_FLAG | WIN32;"), "the 0.7 rewrite leaves it alone: %s", w.code);
 }

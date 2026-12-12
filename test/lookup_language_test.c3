@@ -26,7 +26,6 @@ fn void the_sizes_in_the_type_table_are_the_compilers() @test
 	assert(table_size("bfloat") == bfloat::size);
 	assert(table_size("float") == float::size);
 	assert(table_size("double") == double::size);
-	assert(table_size("float128") == float128::size);
 }
 
 fn void the_types_of_the_table_are_all_compiler_keywords() @test

@@ -363,6 +363,8 @@ fn void static_hints_fire_only_with_the_old_syntax_present() @test
 	// the false positive: `anyfault` is not `isz`
 	assert(!has(hints::diagnostics(err("anyfault e;", "Expected a type here.")), "isz"));
 	assert(has(hints::diagnostics(err("isz n = 0;", "Expected a type here.")), "isz"));
+	assert(has(hints::diagnostics(err("float128 x = 1;", "Expected a type here.")), "removed in c3c 0.8.7"));
+	assert(!has(hints::diagnostics(err("float64 x = 1;", "Expected a type here.")), "float128"));
 	// the other message form for a member that does not exist
 	assert(has(hints::diagnostics(err("File f; f.read_line();", "There is no field or method 'File.read_line'.")), "File.read_line"));
 }

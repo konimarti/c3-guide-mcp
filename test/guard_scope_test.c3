@@ -342,3 +342,23 @@ fn void a_library_manifest_sources_override_is_read() @test
 	String why = guard::project_escape(out);
 	assert(why == "lib/lexer.c3l/manifest.json: library manifest names sources outside its library ('../../../outside/**')", "%s", why);
 }
+
+// c3c 0.8.7 allows absolute `$include` paths: one that leaves the project is refused like `$embed`, a computed one (`env::PROJECT_PATH +++ ...`)
+// cannot be checked and is refused, and a `$featdef` line is no compile-time read.
+fn void an_absolute_include_that_leaves_the_project_is_refused() @test
+{
+	$if !env::WIN32:
+		Path dir = proc::scratch_dir()!!;
+		defer (void)path::rmtree(dir);
+		String root = (String)dir;
+		String proj = app_like(root, "app", "\"src/app/**\"");
+		put(proj, "src/app/flags.c3", "module app::flags;\n<* a flag *>\n$featdef MY_FLAG;\n$featdef BOTH = MY_FLAG | WIN32;\n");
+		assert(guard::project_escape(proj) == "", "%s", guard::project_escape(proj));
+		put(proj, "src/app/inc.c3", "module app::inc;\n$include(\"/etc/passwd\");\n");
+		assert(guard::project_escape(proj) == "src/app/inc.c3:2: $include path '/etc/passwd' leaves the project", "%s", guard::project_escape(proj));
+		put(proj, "src/app/inc.c3", string::tformat("module app::inc;\n$include(\"%s/src/app/flags.c3\");\n", proj));
+		assert(guard::project_escape(proj) == "", "inside the project: %s", guard::project_escape(proj));
+		put(proj, "src/app/inc.c3", "module app::inc;\n$include(env::PROJECT_PATH +++ \"/x.c3\");\n");
+		assert(guard::project_escape(proj) == "src/app/inc.c3:2: $include with a computed path", "%s", guard::project_escape(proj));
+	$endif
+}

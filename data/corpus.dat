@@ -1,4 +1,4 @@
-metac3c0.8.7records=8407docC3 Programming Language - Combined Documentation# C3 Programming Language - Combined Documentationdoc1 Introduction# 1 Introduction
+metac3c0.8.7records=8408docC3 Programming Language - Combined Documentation# C3 Programming Language - Combined Documentationdoc1 Introduction# 1 Introduction
 
 
 
@@ -15005,7 +15005,22 @@ in regard to error handling, macros, generics and strings.
 
 
 
----changeC3C Release Notes > 0.8.7 Change list > Changes / improvements### Changes / improvements
+---doc7_3 Compile Time > 7_3_2 Compile time functions > `$featdef`#### `$featdef`
+
+Declares (defines) a feature flag that `$feat(NAME)` and `@feat(NAME)` can test (0.8.7+). It is a top-level declaration; a `<* ... *>` comment before it describes the feature. `$featdef NAME;` is off unless the command line gives `-D NAME`. `$featdef NAME = expr;` is on when the feature expression is true (features and `&`, `|`, `!`, parentheses, as in `@feat`) and may be declared only once in a program.
+
+```c3
+<* Use the old pool *>
+$featdef MY_OLD_POOL;
+
+<* Do not use X11 *>
+$featdef MY_NO_X11;
+
+<* Drawing is on for these platforms *>
+$featdef MY_GFX = (MACOS | WIN32) | (LINUX & !MY_NO_X11);
+```
+
+Testing a feature that no `$featdef` (or the compiler itself, like `WIN32`) defines is deprecated and warns "This feature has not been defined, use $featdef to define it".changeC3C Release Notes > 0.8.7 Change list > Changes / improvements### Changes / improvements
 - A `case` after `default` is now an error in switches that are evaluated as an if-chain, since it cannot be reached.
 - `@const` macros may no longer return `void?`.
 - Unused compiler runtime functions are now removed by the linker, and executables linked with `cc` are dead stripped.

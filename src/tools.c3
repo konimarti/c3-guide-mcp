@@ -1021,7 +1021,6 @@ const BuiltinType[*] BUILTIN_TYPES = {
 	{ "bfloat", 2, 'f', "a 16-bit brain float" },
 	{ "float", 4, 'f', "a 32-bit float" },
 	{ "double", 8, 'f', "a 64-bit float" },
-	{ "float128", 16, 'f', "a 128-bit float" },
 	{ "void", 0, 'o', "no value (`void?` is an optional that holds only a fault)" },
 	{ "any", 0, 'o', "a pointer to any type together with the typeid of what it points to" },
 	{ "typeid", 0, 'o', "the identity of a type at runtime (`int.typeid`-style values, `$typeof(x)`)" },
