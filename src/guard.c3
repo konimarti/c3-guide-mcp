@@ -161,14 +161,14 @@ fn String file_escape(String f, String root)
 	if (size > MAX_SCAN_FILE) return at(f, 0, "file over 4 MB: too large to check");
 	char[]? data = file::load_temp(f);
 	if (catch data) return "";
-	String dir = f[:f.rindex_of("/") ?? 0];
+	String dir = util::dir_of(f, env::WIN32);
 	String canon_root = root.len > 0 ? util::canonical(root) : "";
 	int line = 0;
 	String why = escapes((String)data, dir, canon_root, &line);
 	if (why.len > 0) return at(f, line, why);
 	// c3c resolves a relative path from the folder the file really lies in: for a link, that is the target's folder
 	String real = util::canonical(f);
-	String real_dir = real[:real.rindex_of("/") ?? 0];
+	String real_dir = util::dir_of(real, env::WIN32);
 	if (real.len > 0 && real_dir != dir)
 	{
 		why = escapes((String)data, real_dir, canon_root, &line);
@@ -361,7 +361,7 @@ fn String whole_tree_escape(String root, Scan* scan)
 		if (real.len == 0 || util::inside(root, real)) continue;
 		if (file::is_file(real))   // a single source outside the project
 		{
-			String one = file_escape(real, real[:real.rindex_of("/") ?? 0]);
+			String one = file_escape(real, util::dir_of(real, env::WIN32));
 			if (one.len > 0) return one;
 			continue;
 		}
@@ -436,7 +436,7 @@ fn String scan_patterns(String cwd, String home, List{String} patterns, Scan* sc
 				if (!util::inside(home, real))
 				{
 					if (spelled_inside) return at(f, 0, "link leaves the project");
-					one_tree = real[:real.rindex_of("/") ?? 0];
+					one_tree = util::dir_of(real, env::WIN32);
 				}
 			}
 			else if (real.len == 0)

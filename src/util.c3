@@ -156,7 +156,17 @@ fn String unprovable_path(String arg, bool windows)
 }
 
 // True when `target` is `root` or below it (both canonical).
-fn bool inside(String root, String target) => target == root || (target.len > root.len && target.starts_with(root) && target[root.len] == '/');
+fn bool inside(String root, String target) => inside_on(root, target, env::WIN32);
+
+// The same for a platform given (on Windows a backslash separates as well).
+fn bool inside_on(String root, String target, bool windows) => target == root || (target.len > root.len && target.starts_with(root) && (target[root.len] == '/' || (windows && target[root.len] == '\\')));
+
+// The folder part of a file path: up to its last separator ("" when it has none; on Windows a backslash separates as well).
+fn String dir_of(String f, bool windows)
+{
+	for (sz i = f.len; i > 0; i--) if (f[i - 1] == '/' || (windows && f[i - 1] == '\\')) return f[:i - 1];
+	return "";
+}
 
 // Replace every `needle` in `s` by `replacement`. (std String.replace returned corrupted bytes for a 4 KB
 // string without a match in c3c 0.8.5, hence the small loop.)

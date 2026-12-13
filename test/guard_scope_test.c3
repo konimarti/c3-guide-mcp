@@ -399,3 +399,15 @@ fn void manifest_paths_with_dotdot_are_refused_on_windows() @test
 	foreach (String n : { "src/**", "src\\app\\**", "**", "*", "data/file.c3" }) assert(guard::manifest_path_refusal(n, true) == "", "windows ok: %s", n);
 	foreach (String n : { "../secret/**", "/abs/**", "src\\..\\x/**" }) assert(guard::manifest_path_refusal(n, false) == "", "posix: %s", n);
 }
+
+fn void backslash_separates_files_and_folders_on_windows() @test
+{
+	assert(util::dir_of("C:\\proj\\src\\main.c3", true) == "C:\\proj\\src");
+	assert(util::dir_of("C:/proj\\src/main.c3", true) == "C:/proj\\src");
+	assert(util::dir_of("C:\\proj\\src\\main.c3", false) == "");
+	assert(util::dir_of("/proj/src/main.c3", false) == "/proj/src" && util::dir_of("main.c3", true) == "");
+	assert(util::inside_on("C:\\proj", "C:\\proj\\src\\x.c3", true) && util::inside_on("C:\\proj", "C:\\proj", true));
+	assert(util::inside_on("C:\\proj", "C:\\proj/src", true));
+	assert(!util::inside_on("C:\\proj", "C:\\project\\x", true) && !util::inside_on("C:\\proj", "C:\\other\\x", true));
+	assert(!util::inside_on("C:\\proj", "C:\\proj\\src", false));   // elsewhere a backslash is a file name
+}
