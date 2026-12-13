@@ -391,3 +391,11 @@ fn void guard_refuses_what_it_cannot_prove_on_windows() @test
 	// Linux: unchanged (an absolute path is checked by where it ends, a backslash is a file name, a drive is a name)
 	foreach (String p : { "/x", "../b", "data\\file.txt", "C:\\x", "C:x" }) assert(util::unprovable_path(p, false) == "", "posix: %s", p);
 }
+
+fn void manifest_paths_with_dotdot_are_refused_on_windows() @test
+{
+	// canonical resolves nothing on Windows: `C:\p\lib.c3l/../secret/` would pass `inside` by its spelling
+	foreach (String n : { "../secret/**", "..\\secret\\**", "src/../../x/*", "C:\\libs\\**", "C:x/**" }) assert(guard::manifest_path_refusal(n, true).len > 0, "windows: %s", n);
+	foreach (String n : { "src/**", "src\\app\\**", "**", "*", "data/file.c3" }) assert(guard::manifest_path_refusal(n, true) == "", "windows ok: %s", n);
+	foreach (String n : { "../secret/**", "/abs/**", "src\\..\\x/**" }) assert(guard::manifest_path_refusal(n, false) == "", "posix: %s", n);
+}

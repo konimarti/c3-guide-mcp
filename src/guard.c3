@@ -221,6 +221,10 @@ fn String pattern_dir(String n)
 	return n[:cut];
 }
 
+// "" or why a path named in a manifest (`sources`, `dependency-search-paths`) cannot be shown to stay inside: on Windows
+// `canonical` resolves nothing, so a `..` or an absolute path in it would pass `inside` by its spelling.
+fn String manifest_path_refusal(String n, bool windows) => util::unprovable_path(pattern_dir(n), windows);
+
 // A directory library (`foo.c3l/`) is compiled from what its manifest.json names, wherever that is: "" when every
 // `sources` and `dependency-search-paths` entry stays inside the library's folder, else the manifest (also when it is
 // missing, too large or not JSON: nobody can say what c3c would compile).
@@ -243,6 +247,8 @@ fn String library_escape(String dir)
 	{
 		String prefix = pattern_dir(n);
 		if (prefix.len == 0) continue;   // `*` / `**`: the library's own folder
+		String unprovable = manifest_path_refusal(n, env::WIN32);
+		if (unprovable.len > 0) return at(manifest, 0, string::tformat("library manifest names sources that cannot be checked ('%s': %s)", util::clip(n, 80), unprovable));
 		String full = util::path_form(prefix, env::WIN32) != RELATIVE ? prefix : string::tformat("%s/%s", home, prefix);
 		String real = util::canonical(full);
 		if (real.len == 0) continue;   // c3c cannot open it either: nothing is compiled from it
@@ -348,6 +354,8 @@ fn String whole_tree_escape(String root, Scan* scan)
 	{
 		String prefix = pattern_dir(n);
 		if (prefix.len == 0) continue;
+		String unprovable = manifest_path_refusal(n, env::WIN32);
+		if (unprovable.len > 0) return at(string::tformat("%s/project.json", root), 0, string::tformat("sources '%s' cannot be checked: %s", util::clip(n, 80), unprovable));
 		String full = util::path_form(prefix, env::WIN32) != RELATIVE ? prefix : string::tformat("%s/%s", root, prefix);
 		String real = util::canonical(full);
 		if (real.len == 0 || util::inside(root, real)) continue;
