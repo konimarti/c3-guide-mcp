@@ -411,3 +411,11 @@ fn void backslash_separates_files_and_folders_on_windows() @test
 	assert(!util::inside_on("C:\\proj", "C:\\project\\x", true) && !util::inside_on("C:\\proj", "C:\\other\\x", true));
 	assert(!util::inside_on("C:\\proj", "C:\\proj\\src", false));   // elsewhere a backslash is a file name
 }
+
+fn void a_windows_search_path_is_not_joined_to_the_project() @test
+{
+	assert(util::join_root("C:\\proj", "C:\\libs", true) == "C:\\libs");
+	assert(util::join_root("C:\\proj", "\\\\srv\\share\\libs", true) == "\\\\srv\\share\\libs");
+	assert(util::join_root("C:\\proj", "lib", true) == "C:\\proj/lib");
+	assert(util::join_root("/p", "/abs", false) == "/abs" && util::join_root("/p", "C:\\libs", false) == "/p/C:\\libs");
+}

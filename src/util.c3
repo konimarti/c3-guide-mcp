@@ -143,6 +143,9 @@ fn bool has_dotdot(String p, bool windows)
 	return false;
 }
 
+// `p` when it is rooted (or drive-relative: it is not joined to anything), else `root` and `p` joined.
+fn String join_root(String root, String p, bool windows) => path_form(p, windows) != RELATIVE ? p : string::tformat("%s/%s", root, p);
+
 // "" when `arg` (a path written in source) can be joined to a folder and checked with `canonical`/`inside`; else why it
 // cannot. On Windows `canonical` resolves nothing, so a rooted path or a `..` cannot be shown to stay inside: refused.
 fn String unprovable_path(String arg, bool windows)

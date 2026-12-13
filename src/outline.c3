@@ -431,7 +431,7 @@ fn void scan_roots(String root, List{Base}* bases)
 					for (sz i = 0; i < sources.get_len(); i++)
 					{
 						Object* one = sources.get_at(i);
-						if (!one.is_string() || one.s.len == 0 || one.s[0] == '/') continue;
+						if (!one.is_string() || one.s.len == 0 || util::path_form(one.s, env::WIN32) != RELATIVE) continue;
 						String pattern = one.s;
 						sz cut = pattern.index_of_char('*') ?? pattern.len;
 						String folder = string::tformat("%s/%s", root, pattern[:cut]);
@@ -458,11 +458,11 @@ fn void scan_roots(String root, List{Base}* bases)
 						if (!one.is_string()) continue;
 						String d = one.s;
 						if (d.len == 0) continue;
-						String full = d[0] == '/' ? d : string::tformat("%s/%s", root, d);
+						String full = util::join_root(root, d, env::WIN32);
 						// a project.json can name any directory: read only the project and its sibling folders (libraries next to it)
 						String real = util::canonical(full);
 						String home = util::canonical(root);
-						String parent = home[:home.rindex_of("/") ?? 0];
+						String parent = util::dir_of(home, env::WIN32);
 						if (real.len == 0 || !(util::inside(home, real) || (parent.len > 1 && util::inside(parent, real) && real != "/"))) continue;
 						if (file::is_dir(full)) { bases.push({ full, true }); has_deps = true; }
 					}
