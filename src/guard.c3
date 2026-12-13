@@ -141,7 +141,9 @@ fn String escapes(String src, String dir, String root, int* line)
 		String arg = src[lit + 1:i - lit - 2];
 		i = skip_blank_code(src, i, &contracts);
 		if (i >= src.len || (src[i] != ')' && src[i] != ',')) return flag(src, start, line, string::tformat("%s with a path built from parts (+++)", word));   // "a" +++ "b": only a part of the name is seen
-		String full = arg.starts_with("/") ? arg : string::tformat("%s/%s", dir, arg);
+		String unprovable = util::unprovable_path(arg, env::WIN32);
+		if (unprovable.len > 0) return flag(src, start, line, string::tformat("%s path '%s': %s", word, util::clip(arg, 80), unprovable));
+		String full = util::path_form(arg, env::WIN32) == ROOTED ? arg : string::tformat("%s/%s", dir, arg);
 		String real = util::canonical(full);
 		if (real.len == 0) continue;   // it does not exist: the compiler will say so, nothing is read
 		if (!util::inside(root, real)) return flag(src, start, line, string::tformat("%s path '%s' leaves the project", word, util::clip(arg, 80)));
@@ -241,7 +243,7 @@ fn String library_escape(String dir)
 	{
 		String prefix = pattern_dir(n);
 		if (prefix.len == 0) continue;   // `*` / `**`: the library's own folder
-		String full = prefix.starts_with("/") ? prefix : string::tformat("%s/%s", home, prefix);
+		String full = util::path_form(prefix, env::WIN32) != RELATIVE ? prefix : string::tformat("%s/%s", home, prefix);
 		String real = util::canonical(full);
 		if (real.len == 0) continue;   // c3c cannot open it either: nothing is compiled from it
 		if (!util::inside(home, real)) return at(manifest, 0, string::tformat("library manifest names sources outside its library ('%s')", util::clip(n, 80)));
@@ -346,7 +348,7 @@ fn String whole_tree_escape(String root, Scan* scan)
 	{
 		String prefix = pattern_dir(n);
 		if (prefix.len == 0) continue;
-		String full = prefix.starts_with("/") ? prefix : string::tformat("%s/%s", root, prefix);
+		String full = util::path_form(prefix, env::WIN32) != RELATIVE ? prefix : string::tformat("%s/%s", root, prefix);
 		String real = util::canonical(full);
 		if (real.len == 0 || util::inside(root, real)) continue;
 		if (file::is_file(real))   // a single source outside the project
@@ -360,13 +362,6 @@ fn String whole_tree_escape(String root, Scan* scan)
 		if (out.len > 0) return out;
 	}
 	return "";
-}
-
-// True when a component of the path is `..`.
-fn bool has_dotdot(String p)
-{
-	foreach (part : p.tsplit("/")) if (part == "..") return true;
-	return false;
 }
 
 fn bool is_symlink(String f)
@@ -394,7 +389,7 @@ fn String scan_patterns(String cwd, String home, List{String} patterns, Scan* sc
 		// a pattern that stays inside by its spelling (not absolute, no `..`) is the project's own: where it really ends must be
 		// inside too (a link out is refused, never made a tree of its own). One that is spelled to leave (`../shared/**`, an
 		// absolute path) names a tree of its own.
-		bool spelled_inside = !pattern.starts_with("/") && !has_dotdot(pattern);
+		bool spelled_inside = util::path_form(pattern, env::WIN32) == RELATIVE && !util::has_dotdot(pattern, env::WIN32);
 		if (base.len > 0)
 		{
 			String real_base = util::canonical(base);
@@ -460,7 +455,7 @@ fn String scan_libraries(String root, List{String} dirs, Scan* scan, String* uns
 {
 	foreach (d : dirs)
 	{
-		String full = d.starts_with("/") ? d : string::tformat("%s/%s", root, d);
+		String full = util::path_form(d, env::WIN32) != RELATIVE ? d : string::tformat("%s/%s", root, d);
 		String real = util::canonical(full);
 		if (real.len == 0 || !file::is_dir(real)) continue;
 		String tree = util::inside(root, real) ? root : real;

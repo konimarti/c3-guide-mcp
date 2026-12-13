@@ -158,17 +158,17 @@ fn String expand_pattern(String root, String pattern, List{String}* out, int lim
 	}
 	else if (c3c_source_name(pattern))
 	{
-		add_file(pattern.starts_with("/") ? pattern : string::tformat("%s/%s", root, pattern), out);
+		add_file(util::path_form(pattern, env::WIN32) != RELATIVE ? pattern : string::tformat("%s/%s", root, pattern), out);
 		return "";
 	}
 	if (!folder_form)
 	{
-		String as_is = pattern.starts_with("/") ? pattern : string::tformat("%s/%s", root, pattern);
+		String as_is = util::path_form(pattern, env::WIN32) != RELATIVE ? pattern : string::tformat("%s/%s", root, pattern);
 		if (!file::is_dir(as_is)) return string::tformat("sources pattern '%s' is not a form the guard can expand like c3c (c3c refuses it)", pattern);
 		folder = pattern;
 		deep = true;
 	}
-	String full = folder.starts_with("/") ? folder : string::tformat("%s/%s", root, folder);
+	String full = util::path_form(folder, env::WIN32) != RELATIVE ? folder : string::tformat("%s/%s", root, folder);
 	*base = full;
 	if (!file::is_dir(full)) return "";
 	List{String} above;
@@ -247,7 +247,7 @@ fn void project_libraries(String root, List{String}* dirs, List{String}* names)
 	}
 	foreach (p : paths)
 	{
-		String full = p.starts_with("/") ? p : string::tformat("%s/%s", root, p);
+		String full = util::path_form(p, env::WIN32) != RELATIVE ? p : string::tformat("%s/%s", root, p);
 		String real = util::canonical(full);
 		if (real.len > 0 && file::is_dir(real)) dirs.push(real);
 	}

@@ -112,6 +112,49 @@ fn String canonical(String p)
 	$endif
 }
 
+enum PathForm { RELATIVE, ROOTED, DRIVE_RELATIVE }
+
+// How `p` starts, for the platform given (a pure function, so every platform can be tested anywhere). ROOTED: `/x`; on
+// Windows also `\x` (the root of the current drive), `C:\x`, `C:/x`, `\\server\share`, `//server/share`, `\\?\C:\x`.
+// DRIVE_RELATIVE (Windows only): `C:x` and `C:`, which depend on the current folder of a drive and cannot be resolved.
+fn PathForm path_form(String p, bool windows)
+{
+	if (p.len == 0) return RELATIVE;
+	if (p[0] == '/') return ROOTED;
+	if (!windows) return RELATIVE;
+	if (p[0] == '\\') return ROOTED;
+	bool drive = p.len >= 2 && p[1] == ':' && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z'));
+	if (!drive) return RELATIVE;
+	return p.len >= 3 && (p[2] == '/' || p[2] == '\\') ? ROOTED : DRIVE_RELATIVE;
+}
+
+// True when a component of `p` is `..` (on Windows a backslash separates as well).
+fn bool has_dotdot(String p, bool windows)
+{
+	sz start = 0;
+	for (sz i = 0; i <= p.len; i++)
+	{
+		if (i == p.len || p[i] == '/' || (windows && p[i] == '\\'))
+		{
+			if (i - start == 2 && p[start] == '.' && p[start + 1] == '.') return true;
+			start = i + 1;
+		}
+	}
+	return false;
+}
+
+// "" when `arg` (a path written in source) can be joined to a folder and checked with `canonical`/`inside`; else why it
+// cannot. On Windows `canonical` resolves nothing, so a rooted path or a `..` cannot be shown to stay inside: refused.
+fn String unprovable_path(String arg, bool windows)
+{
+	PathForm f = path_form(arg, windows);
+	if (f == DRIVE_RELATIVE) return "drive-relative path (depends on the current folder of a drive)";
+	if (!windows) return "";
+	if (f == ROOTED) return "absolute path on Windows (cannot be shown to stay inside the project)";
+	if (has_dotdot(arg, true)) return "path with .. on Windows (cannot be shown to stay inside the project)";
+	return "";
+}
+
 // True when `target` is `root` or below it (both canonical).
 fn bool inside(String root, String target) => target == root || (target.len > root.len && target.starts_with(root) && target[root.len] == '/');
 

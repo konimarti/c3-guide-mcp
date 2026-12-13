@@ -362,3 +362,32 @@ fn void an_absolute_include_that_leaves_the_project_is_refused() @test
 		assert(guard::project_escape(proj) == "src/app/inc.c3:2: $include with a computed path", "%s", guard::project_escape(proj));
 	$endif
 }
+
+// ---- Windows paths: the platform is an argument, so they are tested on every system ----
+
+fn void path_forms_on_both_platforms() @test
+{
+	String[] rooted = { "/x", "\\x", "C:\\x", "c:/x", "\\\\server\\share\\x", "//server/share/x", "\\\\?\\C:\\x" };
+	foreach (p : rooted) assert(util::path_form(p, true) == ROOTED, "windows rooted: %s", p);
+	String[] relative = { "", "x", "a/b", "a\\b", "..\\x", "../x", ":x", "1:x" };
+	foreach (p : relative) assert(util::path_form(p, true) == RELATIVE, "windows relative: %s", p);
+	assert(util::path_form("C:x", true) == DRIVE_RELATIVE);
+	assert(util::path_form("C:", true) == DRIVE_RELATIVE);
+	// elsewhere only a leading slash is absolute; a backslash and a drive are file names
+	assert(util::path_form("/x", false) == ROOTED);
+	assert(util::path_form("//server/share", false) == ROOTED);
+	foreach (String p : { "\\x", "C:\\x", "C:/x", "C:x", "\\\\server\\share" }) assert(util::path_form(p, false) == RELATIVE, "posix relative: %s", p);
+	assert(util::has_dotdot("a\\..\\b", true) && util::has_dotdot("..\\b", true) && util::has_dotdot("a/..", true));
+	assert(!util::has_dotdot("a\\..\\b", false) && util::has_dotdot("a/../b", false));
+	assert(!util::has_dotdot("a..b/c", true) && !util::has_dotdot("...\\x", true));
+}
+
+fn void guard_refuses_what_it_cannot_prove_on_windows() @test
+{
+	String[] refused = { "C:\\secret.txt", "C:/secret.txt", "\\\\server\\share\\x", "//server/share/x", "\\x", "/x", "\\\\?\\C:\\x", "C:x", "..\\secret.txt", "a\\..\\..\\b", "../b" };
+	foreach (p : refused) assert(util::unprovable_path(p, true).len > 0, "windows: %s", p);
+	assert(has(util::unprovable_path("C:x", true), "drive-relative"));
+	assert(util::unprovable_path("data\\file.txt", true) == "" && util::unprovable_path("data/file.txt", true) == "");
+	// Linux: unchanged (an absolute path is checked by where it ends, a backslash is a file name, a drive is a name)
+	foreach (String p : { "/x", "../b", "data\\file.txt", "C:\\x", "C:x" }) assert(util::unprovable_path(p, false) == "", "posix: %s", p);
+}

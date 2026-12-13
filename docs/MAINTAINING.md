@@ -68,6 +68,7 @@ sh test/version_check.sh                   # version and CI pins
 - `c3_check` runs `c3c --trust=none --no-obj` and type-checks only, so nothing is emitted, linked or run.
 - Snippets with `$embed`, `$include` or `$exec` are refused before they reach the compiler; c3c 0.8.7 allows absolute `$include` paths, and the guard checks them like `$embed` (a computed path is refused).
 - `src/guard.c3` reads exactly the files c3c would compile and refuses any compile-time read that leaves the project.
+- The guard classifies a source path with `util::path_form(path, windows)`: on Windows `\x`, `C:\x`, `\\server\share` and `\\?\` are absolute, `C:x` is refused, and any absolute path or `..` is refused because `util::canonical` resolves nothing there.
 - Source patterns expand as in c3c 0.8.7 (`sources::expand_pattern`; the same since 0.8.6): `dir/*` is one folder, `dir/**` and a plain folder name are the whole tree, dot names are skipped.
 - A pattern the guard cannot expand like c3c makes it scan the whole tree and say so.
 - `c3_test` and `c3_run` of a project are not guarded, because they run the project's own code anyway.
