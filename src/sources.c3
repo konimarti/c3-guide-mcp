@@ -134,6 +134,21 @@ fn String walk(String dir, bool deep, int depth, List{String}* out, int limit, L
 	return "";
 }
 
+// The folder a trailing-wildcard pattern stands for: `src/**` -> "src/", `*` -> "", `src\*` on Windows. *deep is set for `**`.
+// *ok is false when the pattern does not end in `*` after a separator (or at its start).
+fn String wildcard_folder(String pattern, bool windows, bool* deep, bool* ok)
+{
+	*deep = false;
+	*ok = false;
+	sz len = pattern.len;
+	if (len == 0 || pattern[len - 1] != '*') return "";
+	if (len == 1 || is_sep(pattern[len - 2], windows)) { *ok = true; return pattern[:len - 1]; }
+	if (pattern[len - 2] == '*' && (len == 2 || is_sep(pattern[len - 3], windows))) { *ok = true; *deep = true; return pattern[:len - 2]; }
+	return "";
+}
+
+fn bool is_sep(char c, bool windows) => c == '/' || (windows && c == '\\');
+
 // Adds the files one `sources` pattern stands for, for a c3c that runs in `root`. *base is the folder it walks from ("" for a
 // file named as it is); `seen` collects the folders below it that were entered. Returns "" or why the guard cannot give the exact files: a form c3c does not expand (it refuses
 // the build), `${` (c3c fills it from the environment), too many files. A file or folder that does not exist adds nothing
@@ -147,15 +162,10 @@ fn String expand_pattern(String root, String pattern, List{String}* out, int lim
 	// a wildcard anywhere but at the very end is not a form c3c expands: whatever it would match, the guard reads the whole tree
 	String stem = pattern.ends_with("**") ? pattern[:pattern.len - 2] : (pattern.ends_with("*") ? pattern[:pattern.len - 1] : pattern);
 	if (stem.contains("*") || stem.contains("?") || stem.contains("[")) return string::tformat("sources pattern '%s' has a wildcard that c3c does not expand (only a trailing * or **)", pattern);
-	sz len = pattern.len;
 	String folder = "";
 	bool deep = false;
 	bool folder_form = false;
-	if (pattern[len - 1] == '*')
-	{
-		if (len == 1 || pattern[len - 2] == '/') { folder = pattern[:len - 1]; folder_form = true; }
-		else if (pattern[len - 2] == '*' && (len == 2 || pattern[len - 3] == '/')) { folder = pattern[:len - 2]; deep = true; folder_form = true; }
-	}
+	if (pattern[pattern.len - 1] == '*') { folder = wildcard_folder(pattern, env::WIN32, &deep, &folder_form); }
 	else if (c3c_source_name(pattern))
 	{
 		add_file(util::path_form(pattern, env::WIN32) != RELATIVE ? pattern : string::tformat("%s/%s", root, pattern), out);
@@ -204,7 +214,7 @@ fn String pattern_naming(String root, String folder)
 {
 	Object* m = manifest_of(root);
 	if (!m) return "";
-	String base = folder.starts_with("/") ? folder[(folder.rindex_of("/") ?? -1) + 1..] : folder;
+	String base = util::path_form(folder, env::WIN32) != RELATIVE ? util::last_part_on(folder, env::WIN32) : folder;
 	foreach (key : (String[]){ "sources", "test-sources" })
 	{
 		List{String} patterns;

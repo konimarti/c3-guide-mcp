@@ -419,3 +419,17 @@ fn void a_windows_search_path_is_not_joined_to_the_project() @test
 	assert(util::join_root("C:\\proj", "lib", true) == "C:\\proj/lib");
 	assert(util::join_root("/p", "/abs", false) == "/abs" && util::join_root("/p", "C:\\libs", false) == "/p/C:\\libs");
 }
+
+fn void backslash_patterns_are_expanded_on_windows() @test
+{
+	bool deep;
+	bool ok;
+	assert(sources::wildcard_folder("src\\**", true, &deep, &ok) == "src\\" && ok && deep);
+	assert(sources::wildcard_folder("src\\*", true, &deep, &ok) == "src\\" && ok && !deep);
+	assert(sources::wildcard_folder("src/**", true, &deep, &ok) == "src/" && ok && deep);
+	assert(sources::wildcard_folder("**", false, &deep, &ok) == "" && ok && deep);
+	assert(sources::wildcard_folder("e*", true, &deep, &ok) == "" && !ok);
+	assert(sources::wildcard_folder("src\\**", false, &deep, &ok) == "" && !ok);   // elsewhere a backslash is a file name
+	assert(util::last_part_on("C:\\libs\\foo.c3l", true) == "foo.c3l" && util::last_part_on("/a/foo", false) == "foo");
+	assert(util::last_part_on("C:\\libs\\foo", false) == "C:\\libs\\foo" && util::last_part_on("foo", true) == "foo");
+}

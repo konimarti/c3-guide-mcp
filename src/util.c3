@@ -164,6 +164,13 @@ fn bool inside(String root, String target) => inside_on(root, target, env::WIN32
 // The same for a platform given (on Windows a backslash separates as well).
 fn bool inside_on(String root, String target, bool windows) => target == root || (target.len > root.len && target.starts_with(root) && (target[root.len] == '/' || (windows && target[root.len] == '\\')));
 
+// The name after the last separator of `p` (all of it when there is none).
+fn String last_part_on(String p, bool windows)
+{
+	for (sz i = p.len; i > 0; i--) if (p[i - 1] == '/' || (windows && p[i - 1] == '\\')) return p[i..];
+	return p;
+}
+
 // The folder part of a file path: up to its last separator ("" when it has none; on Windows a backslash separates as well).
 fn String dir_of(String f, bool windows)
 {
