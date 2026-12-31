@@ -333,10 +333,12 @@ fn void rewrite_operator(TreeRewrite* w, Ast* ast, NodeId id)
 	if (name != "$sizeof" && name != "$alignof") return;
 	if (n.last_tok < n.tok + 2 || w.r.toks.type_at(n.tok) != LPAREN || w.r.toks.type_at(n.last_tok) != RPAREN) return;
 	Span call = span_of(w.r, n.first_tok, n.last_tok);
-	Span inner = span_of(w.r, n.tok + 1, n.last_tok - 1);
 	String prop = name == "$sizeof" ? "size" : "alignment";
 	// `$sizeof(x)` took a type or an expression; `T::size` needs a type
 	bool is_type = ast.kind(kids[1]).is_type();
+	// `T::size` takes the type without grouping parentheses, `$Typeof(x)` the expression as written
+	Node* arg = ast.node(kids[1]);
+	Span inner = is_type ? span_of(w.r, arg.first_tok, arg.last_tok) : span_of(w.r, n.tok + 1, n.last_tok - 1);
 	String what = string::tformat("%s(T) -> T::%s", name, prop);
 	w.edits.push({ call.start, inner.start, is_type ? "" : "$Typeof(", what });
 	w.edits.push({ inner.end, call.end, string::tformat("%s::%s", is_type ? "" : ")", prop), what });

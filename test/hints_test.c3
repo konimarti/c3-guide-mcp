@@ -40,3 +40,9 @@ fn void a_ternary_in_parentheses_does_not_hide_the_description() @test
 	hints::Rewrite r = hints::rewrite("<*\n @require (n > 0 ? n : 1) < int.max : \"text\"\n*>\nfn void f(int n) {}");
 	assert(r.code.contains("(n > 0 ? n : 1) < int::max : \"text\""), "%s", r.code);
 }
+
+fn void parentheses_around_a_type_are_dropped() @test
+{
+	hints::Rewrite r = hints::rewrite("usz a = $sizeof((int)) + $alignof(((Foo*))) + $sizeof((a + 1));");
+	assert(r.code == "usz a = int::size + Foo*::alignment + $Typeof((a + 1))::size;", "%s", r.code);
+}
