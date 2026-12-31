@@ -46,3 +46,9 @@ fn void parentheses_around_a_type_are_dropped() @test
 	hints::Rewrite r = hints::rewrite("usz a = $sizeof((int)) + $alignof(((Foo*))) + $sizeof((a + 1));");
 	assert(r.code == "usz a = int::size + Foo*::alignment + $Typeof((a + 1))::size;", "%s", r.code);
 }
+
+fn void an_unterminated_contract_is_not_rewritten() @test
+{
+	hints::Rewrite r = hints::rewrite("<* @require int.max == 100\n");
+	assert(r.count == 0, "%s", r.code);
+}

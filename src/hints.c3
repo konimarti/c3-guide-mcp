@@ -448,7 +448,7 @@ fn String rewrite_contracts(String code, DString* notes, int* count)
 	defer r.free();
 	List{outline::ContractCode} parts;
 	parts.init(tmem);
-	foreach (t : r.toks.all) if (t.type == CONTRACT) outline::contract_code(code, t.text, &parts);
+	foreach (t : r.toks.all) if (t.type == CONTRACT && !t.unterminated) outline::contract_code(code, t.text, &parts);
 	List{Edit} edits;
 	edits.init(tmem);
 	foreach (part : parts)

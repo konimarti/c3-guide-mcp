@@ -157,7 +157,10 @@ fn String outline_source(String source, String match = "")
 		}
 	}
 	// say so when something was not understood, instead of listing less without a word
-	if (r.has_errors()) out.append("  (the parser did not accept all of this file: the list may be incomplete)\n");
+	bool incomplete = r.has_errors();
+	// an open contract swallows the rest without an error; an open `/*` does that in c3c too
+	foreach (t : r.toks.all) if (t.unterminated && t.type != BLOCK_COMMENT) incomplete = true;
+	if (incomplete) out.append("  (the parser did not accept all of this file: the list may be incomplete)\n");
 	return out.str_view();
 }
 
@@ -818,14 +821,18 @@ fn void refs_in_contract(String src, String contract, String name, List{sz}* at)
 	List{ContractCode} parts;
 	parts.init(mem);
 	defer parts.free();
-	contract_code(src, contract, &parts);
+	// the contract lexer takes the closing `*>` for granted and would cut two bytes off a contract without it
+	bool closed = contract.ends_with("*>");
+	String whole = closed ? contract : string::tformat("%s*>", contract);
+	contract_code(whole, whole, &parts);
+	sz base = (sz)((iptr)contract.ptr - (iptr)src.ptr);
 	foreach (part : parts)
 	{
 		lexer::Lexer lex;
-		lex.init(src[part.start:part.end - part.start]);
+		lex.init(whole[part.start:part.end - part.start]);
 		while (try t = lex.next())
 		{
-			if (is_identifier(t.type) && t.text == name) at.push(part.start + t.offset);
+			if (is_identifier(t.type) && t.text == name) at.push(base + part.start + t.offset);
 		}
 	}
 }

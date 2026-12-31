@@ -502,3 +502,20 @@ fn void only_the_declared_names_are_marked_as_declarations() @test
 	assert(!outline::refs_reply("seed", file, false, 10).contains("[declaration]"), "an initializer is not a declaration");
 	assert(outline::refs_reply("@Seed", file, false, 10).contains("[declaration]"), "an attrmacro is one");
 }
+
+fn void an_unterminated_contract_is_read_whole() @test
+{
+	Path dir = project_dir();
+	defer (void)path::rmtree(dir);
+	String file = string::tformat("%s/open.c3", (String)dir);
+	file::save(file, "<* @require int.max > fooxx")!!;
+	assert(outline::refs_reply("foo", file, false, 10).contains("is not used"), "a cut name is no use");
+	assert(outline::refs_reply("max", file, false, 10).contains("1 use"), "the last bytes are read");
+	assert(outline::refs_reply("fooxx", file, false, 10).contains("1 use"));
+}
+
+fn void an_unterminated_contract_marks_the_outline_incomplete() @test
+{
+	assert(outline::outline_source("<* @require x < 1\nfn void f(int x) {}\n").contains("incomplete"), "contract");
+	assert(!outline::outline_source("fn void f() {}\n/* open\nfn void g() {}\n").contains("incomplete"), "c3c accepts an open block comment");
+}
