@@ -1,6 +1,7 @@
 module c3guide::test::outline;
 import c3guide::compiler, c3guide::proc;
-import c3guide::ts, c3guide::outline, c3guide::tools, c3guide::check, c3guide::util, c3guide::test::support;
+import c3guide::outline, c3guide::tools, c3guide::check, c3guide::util, c3guide::test::support;
+import c3::parser;
 import std::collections::list, std::os::env, std::io, std::io::file, std::io::path, std::time::clock;
 
 const String SAMPLE = `module demo::shapes;
@@ -96,80 +97,39 @@ fn void a_very_deep_expression_does_not_crash_the_rewrite() @test
 	assert(n.len > 0, "survived deep nesting of the old form");
 }
 
-// The .c3 files under `dir` that the vendored grammar does not parse cleanly, as paths relative to `dir`.
-// This is what tells you whether the grammar has caught up with a c3c release.
-fn String[] unparsed_files(String dir)
+// The .c3 files under `dir` that the parser does not read cleanly, as paths relative to `dir`.
+fn String[] unparsed_files(String dir, int* seen)
 {
 	List{String} files;
 	files.init(tmem);
 	Path? p = path::new(tmem, dir);
 	if (catch p) return {};
 	outline::collect(p, &files, 0);
-	TSParser* parser = ts::ts_parser_new();
-	defer ts::ts_parser_delete(parser);
-	ts::ts_parser_set_language(parser, ts::tree_sitter_c3());
 	List{String} bad;
 	bad.init(tmem);
 	foreach (f : files)
 	{
 		char[]? data = file::load_temp(f);
 		if (catch data) continue;
-		TSTree* tree = ts::ts_parser_parse_string(parser, null, data.ptr, (uint)data.len);
-		defer ts::ts_tree_delete(tree);
-		if (!ts::ts_node_has_error(ts::ts_tree_root_node(tree))) continue;
-		bad.push(f.starts_with(dir) ? f[dir.len..].trim("/") : f);
+		(*seen)++;
+		ParseResult r = parser::parse(mem, (String)data);
+		defer r.free();
+		if (r.has_errors()) bad.push(f.starts_with(dir) ? f[dir.len..].trim("/") : f);
 	}
 	return bad.array_view();
 }
 
-struct KnownUnparsed
-{
-	String file;        // relative to lib/std
-	String construct;   // what the vendored grammar does not understand
-	String since;       // the c3c release it was found with
-}
-
-// Standard library files the vendored grammar (tree-sitter-c3 v0.13.1) cannot parse yet. The test below fails for any OTHER
-// file, and fails when a listed file does parse (the grammar caught up: delete its entry here). See MAINTAINING.md, "grammar".
-const KnownUnparsed[*] KNOWN_UNPARSED = {
-	{ "threads/thread.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
-	{ "core/logging.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
-	{ "core/mem.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
-	{ "core/env.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
-	{ "core/allocators/temp_allocator.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
-	{ "_nolibc/nolibc.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
-	{ "gfx/gfx.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
-	{ "crypto/argon2.c3", "`$featdef NAME;` declaration (no grammar for it upstream)", "0.8.7" },
-};
-
-// the smallest program with it: while this stays incomplete, the entry above is needed
-const String KNOWN_CONSTRUCT = "<* a flag *>\n$featdef MY_FLAG;\nfn void after() {}\n";
-
-fn bool is_known(String f) @local
-{
-	foreach (k : KNOWN_UNPARSED) if (k.file == f) return true;
-	return false;
-}
-
-fn void the_grammar_parses_the_stdlib_of_the_c3c_it_targets() @test
+fn void the_parser_reads_the_stdlib_of_the_installed_c3c() @test
 {
 	// Run with C3_DIR=<the c3c install> (CI sets it). Skipped without it: there is no stdlib to read.
 	String? dir = env::tget_var("C3_DIR");
 	if (catch dir) return;
-	String root = string::tformat("%s/lib/std", dir);
-	String[] bad = unparsed_files(root);
-	DString unknown = dstring::temp();
-	int n = 0;
-	foreach (f : bad) if (!is_known(f)) { n++; unknown.appendf("  %s\n", f); }
-	assert(n == 0, "%d stdlib files do not parse with the vendored grammar and are not in KNOWN_UNPARSED: it has not caught up with this c3c. Keep the old grammar (git checkout vendor/) until it does, or see scripts/update_treesitter.py.\n%s", n, unknown.str_view());
-	// a listed file that parses again: the grammar caught up, remove the entry
-	foreach (k : KNOWN_UNPARSED)
-	{
-		bool still = false;
-		foreach (f : bad) if (f == k.file) still = true;
-		bool exists = file::is_file(string::tformat("%s/%s", root, k.file));
-		assert(!exists || still, "%s parses now: remove it from KNOWN_UNPARSED (it was: %s, c3c %s)", k.file, k.construct, k.since);
-	}
+	int seen = 0;
+	String[] bad = unparsed_files(string::tformat("%s/lib/std", dir), &seen);
+	DString list = dstring::temp();
+	foreach (f : bad) list.appendf("  %s\n", f);
+	assert(seen > 100, "only %d stdlib files found under C3_DIR", seen);
+	assert(bad.len == 0, "%d stdlib files do not parse with deps/parser.c3l: it has not caught up with this c3c (see docs/MAINTAINING.md).\n%s", bad.len, list.str_view());
 }
 
 fn void a_file_the_grammar_rejects_is_marked_incomplete() @test
