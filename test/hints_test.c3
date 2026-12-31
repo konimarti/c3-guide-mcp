@@ -52,3 +52,22 @@ fn void an_unterminated_contract_is_not_rewritten() @test
 	hints::Rewrite r = hints::rewrite("<* @require int.max == 100\n");
 	assert(r.count == 0, "%s", r.code);
 }
+
+fn void a_name_that_is_isz_stays() @test
+{
+	hints::Rewrite r = hints::rewrite("<* @require isz > 0 *>\nfn int f(int isz) { return isz + (int)int.sizeof; }");
+	assert(r.code == "<* @require isz > 0 *>\nfn int f(int isz) { return isz + (int)int::size; }", "%s", r.code);
+	hints::Rewrite v = hints::rewrite("macro m(int $vacount) {}");
+	assert(v.count == 0, "an error without an error node: %s", v.code);
+}
+
+fn void every_way_to_declare_a_name_called_isz_keeps_it() @test
+{
+	foreach (String code : (String[]){ "int isz;", "int q, isz;", "fn void f() { var isz = 1; }", "fn void f() { int a, isz; }", "fn void f() { foreach (int isz : x) {} }", "struct Ss { int a, isz; }" })
+	{
+		hints::Rewrite r = hints::rewrite(string::tformat("%s\nfn int g() => isz;", code));
+		assert(r.count == 0, "%s", r.code);
+	}
+	hints::Rewrite t = hints::rewrite("isz a, b;\nstruct Ss { isz c, d; }\nfn void f() { for (isz i = 0; i < 1; i++) {} }");
+	assert(t.code == "sz a, b;\nstruct Ss { sz c, d; }\nfn void f() { for (sz i = 0; i < 1; i++) {} }", "the type: %s", t.code);
+}

@@ -274,9 +274,38 @@ fn bool find_errors(Ast* ast, NodeId id, any ctx)
 	return false;
 }
 
+// Does the code declare a variable, parameter or member called `isz`? Where `isz` is meant as a type, the parser makes
+// none of these out of it.
+fn bool declares_isz(ParseResult* r)
+{
+	foreach (i, n : r.ast.nodes)
+	{
+		NodeId[] kids = r.ast.children((NodeId)i);
+		if (n.kind == GLOBAL_DECL)   // the type, the initializer, then the names
+		{
+			foreach (k, kid : kids) if (k >= 2 && r.toks.text_at(r.ast.node(kid).tok) == "isz") return true;
+			continue;
+		}
+		if (r.toks.text_at(n.tok) != "isz") continue;
+		switch (n.kind)
+		{
+			case VAR_DECL:
+			case MEMBER:
+				return true;
+			case PARAM:   // `f(isz n)` reads as a parameter `isz` without a type
+				if (kids.len > 0 && kids[0] != parser::NONE) return true;
+			case IDENT:   // a `foreach` variable with its type
+				if (n.lhs != parser::NONE) return true;
+			default:
+				break;
+		}
+	}
+	return false;
+}
+
 // `isz`, `$vacount` and `$vasplat` are single words, found in the tokens: code with them often does not parse. A change
 // is kept only where the changed code parses.
-fn String rewrite_words(String code, DString* notes, int* count)
+fn String rewrite_words(String code, bool isz_is_a_name, DString* notes, int* count)
 {
 	ParseResult old = parser::parse(mem, code);
 	defer old.free();
@@ -286,7 +315,7 @@ fn String rewrite_words(String code, DString* notes, int* count)
 	for (uint i = 0; i < old.toks.len(); i++)
 	{
 		lexer::Token t = old.toks.tok(i);
-		if (t.type == IDENT && t.text == "isz" && before != DOT) edits.push({ t.offset, t.offset + t.len, "sz", "isz -> sz" });
+		if (t.type == IDENT && t.text == "isz" && before != DOT && !isz_is_a_name) edits.push({ t.offset, t.offset + t.len, "sz", "isz -> sz" });
 		if (t.type == CT_IDENT && t.text == "$vacount") edits.push({ t.offset, t.offset + t.len, "$vaarg.len", "$vacount -> $vaarg.len" });
 		if (t.type == CT_IDENT && t.text == "$vasplat") edits.push({ t.offset, t.offset + t.len, "...$vaarg", "$vasplat -> ...$vaarg" });
 		before = t.type;
@@ -298,6 +327,8 @@ fn String rewrite_words(String code, DString* notes, int* count)
 	ErrorSpans errors = { .r = &fixed };
 	errors.spans.init(tmem);
 	parser::walk(&fixed.ast, fixed.ast.root, &find_errors, &errors);
+	// not every error leaves a node behind
+	foreach (err : fixed.errors) if ((sz)err.tok < fixed.toks.len()) errors.spans.push(span_of(&fixed, err.tok, err.tok));
 	List{Edit} kept;
 	kept.init(tmem);
 	sz shift = 0;   // how far the edits before this one moved it
@@ -306,7 +337,7 @@ fn String rewrite_words(String code, DString* notes, int* count)
 		sz at = e.start + shift;
 		shift += e.text.len - (e.end - e.start);
 		bool broken = false;
-		foreach (span : errors.spans) if (at >= span.start && at < span.end) broken = true;
+		foreach (span : errors.spans) if (at < span.end && at + e.text.len > span.start) broken = true;
 		if (broken) continue;
 		kept.push(e);
 		note(notes, e.what);
@@ -446,6 +477,7 @@ fn String rewrite_contracts(String code, DString* notes, int* count)
 	const String RESULT = "retur_";   // `return` is the result in `@ensure`, and a keyword outside the comment
 	ParseResult r = parser::parse(mem, code);
 	defer r.free();
+	bool isz_is_a_name = declares_isz(&r);
 	List{outline::ContractCode} parts;
 	parts.init(tmem);
 	foreach (t : r.toks.all) if (t.type == CONTRACT && !t.unterminated) outline::contract_code(code, t.text, &parts);
@@ -456,7 +488,7 @@ fn String rewrite_contracts(String code, DString* notes, int* count)
 		if (!part.expression) continue;
 		String old = code[part.start:part.end - part.start];
 		String source = string::tformat("%s%s%s", HEAD, old.treplace("return", RESULT), TAIL);
-		String changed = rewrite_tree(rewrite_words(source, notes, count), notes, count);
+		String changed = rewrite_tree(rewrite_words(source, isz_is_a_name, notes, count), notes, count);
 		if (changed == source) continue;
 		edits.push({ part.start, part.end, changed[HEAD.len:changed.len - HEAD.len - TAIL.len].treplace(RESULT, "return"), "" });
 	}
@@ -482,7 +514,10 @@ fn Rewrite rewrite(String code)
 		note(&notes, "return FAULT?; -> return FAULT~;");
 		total += faults;
 	}
-	code = rewrite_words(code, &notes, &total);
+	ParseResult before = parser::parse(mem, code);
+	bool isz_is_a_name = declares_isz(&before);
+	before.free();
+	code = rewrite_words(code, isz_is_a_name, &notes, &total);
 	code = rewrite_tree(code, &notes, &total);
 	code = rewrite_contracts(code, &notes, &total);
 	return { code, total, notes.str_view() };
