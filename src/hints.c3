@@ -1,6 +1,7 @@
 module c3guide::hints;
-import c3guide::tools, c3guide::util, c3guide::ts, c3guide::corpus;
-import std::collections::list;
+import c3guide::tools, c3guide::util, c3guide::corpus, c3guide::outline;
+import c3::parser, c3::lexer;
+import std::collections::list, std::sort;
 
 // Two things the compiler's message alone does not give a model:
 //  - hints:   what the error means in C3 0.8 and where the answer is (a stdlib signature, a release note)
@@ -222,92 +223,18 @@ fn void note(DString* notes, String what)
 
 struct Edit
 {
-	uint start;
-	uint end;
+	sz start;
+	sz end;
 	String text;
+	String what;   // for the notes
 }
 
-// Walk the syntax tree and note every 0.7 spelling worth an edit. A node that is edited is not entered again.
-// Strings and comments are never identifiers in the tree, and `x.max` (a value) is told from `int.max` (a type)
-// by what the grammar made of the left side.
-const int MAX_TREE_DEPTH = 200;   // a chain of 12,000 `!` is a tree 12,000 deep; recursing that far overflows a thread stack
-const int MAX_REWRITE_NESTING = 16;
-int rewrite_nesting;
-
-fn void collect(String src, TSNode n, String parent, List{Edit}* edits, DString* notes, int* count, int depth = 0)
+// The code with the edits made. They do not overlap.
+fn String apply(String code, Edit[] edits)
 {
-	if (depth > MAX_TREE_DEPTH) return;
-	String type = ts::type_of(n);
-	String text = ts::node_text(src, n);
-	uint start = ts::ts_node_start_byte(n);
-	uint end = ts::ts_node_end_byte(n);
-	if (type == "ident" && text == "isz" && parent != "access_ident")
-	{
-		edits.push({ start, end, "sz" });
-		note(notes, "isz -> sz");
-		*count += 1;
-		return;
-	}
-	if (type == "ct_ident" && (text == "$vacount" || text == "$vasplat"))
-	{
-		edits.push({ start, end, text == "$vacount" ? "$vaarg.len" : "...$vaarg" });
-		note(notes, text == "$vacount" ? "$vacount -> $vaarg.len" : "$vasplat -> ...$vaarg");
-		*count += 1;
-		return;
-	}
-	if (type == "call_expr")
-	{
-		TSNode fn_node = ts::field_of(n, "function");
-		TSNode args = ts::field_of(n, "arguments");
-		String name = ts::ts_node_is_null(fn_node) ? "" : ts::node_text(src, fn_node);
-		if ((name == "$sizeof" || name == "$alignof") && !ts::ts_node_is_null(args) && ts::ts_node_named_child_count(args) == 1)
-		{
-			TSNode arg = ts::ts_node_named_child(args, 0);
-			TSNode inner = ts::ts_node_named_child_count(arg) > 0 ? ts::ts_node_named_child(arg, 0) : arg;
-			Rewrite nested = rewrite(ts::node_text(src, inner).trim());   // `$sizeof(Foo[$sizeof(int)])`
-			String prop = name == "$sizeof" ? "size" : "alignment";
-			// `$sizeof(x)` took a type or an expression; `T::size` needs a type
-			bool is_type = ts::type_of(inner) == "type";
-			edits.push({ start, end, is_type ? string::tformat("%s::%s", nested.code, prop) : string::tformat("$Typeof(%s)::%s", nested.code, prop) });
-			note(notes, string::tformat("%s(T) -> T::%s", name, prop));
-			*count += 1 + nested.count;
-			return;
-		}
-	}
-	if (type == "field_expr")
-	{
-		TSNode left = ts::field_of(n, "argument");
-		TSNode right = ts::field_of(n, "field");
-		if (!ts::ts_node_is_null(left) && !ts::ts_node_is_null(right) && ts::type_of(left) == "type")
-		{
-			String prop = ts::node_text(src, right);
-			foreach (pair : PROPERTY_RENAMES)
-			{
-				if (pair[0] != prop) continue;
-				edits.push({ start, end, string::tformat("%s::%s", rewrite(ts::node_text(src, left)).code, pair[1]) });
-				note(notes, string::tformat(".%s -> ::%s", pair[0], pair[1]));
-				*count += 1;
-				return;
-			}
-		}
-	}
-	uint kids = ts::ts_node_named_child_count(n);
-	for (uint i = 0; i < kids; i++) collect(src, ts::ts_node_named_child(n, i), type, edits, notes, count, depth + 1);
-}
-
-fn Rewrite rewrite_once(String code, DString* notes)
-{
-	TSParser* parser = ts::ts_parser_new();
-	defer ts::ts_parser_delete(parser);
-	ts::ts_parser_set_language(parser, ts::tree_sitter_c3());
-	TSTree* tree = ts::ts_parser_parse_string(parser, null, code.ptr, (uint)code.len);
-	defer ts::ts_tree_delete(tree);
-	List{Edit} edits;
-	edits.init(tmem);
-	int count = 0;
-	collect(code, ts::ts_tree_root_node(tree), "", &edits, notes, &count);
+	sort::quicksort(edits, fn int(Edit a, Edit b) => (int)(a.start - b.start));
 	DString out = dstring::temp();
-	uint at = 0;
+	sz at = 0;
 	foreach (e : edits)
 	{
 		out.append(code[at:e.start - at]);
@@ -315,16 +242,147 @@ fn Rewrite rewrite_once(String code, DString* notes)
 		at = e.end;
 	}
 	out.append(code[at..]);
-	return { out.str_view(), count, "" };
+	return out.str_view();
 }
 
-<*
- Apply the mechanical C3 0.7 -> 0.8 changes outside strings and comments:
- `T.sizeof` -> `T::size` (also alignof, nameof, max, min), `$sizeof(T)` -> `T::size`, `$alignof(T)`,
- `isz` -> `sz`, `$vacount` -> `$vaarg.len`, `$vasplat` -> `...$vaarg`.
- `isz` is not a type in 0.8, so code that uses it does not parse as a whole: it goes first, then the rest is
- read from the tree of the repaired code.
-*>
+struct Span
+{
+	sz start;
+	sz end;
+}
+
+// The part of the source a node stands for.
+fn Span span_of(ParseResult* r, uint first_tok, uint last_tok)
+{
+	lexer::Token first = r.toks.tok(first_tok);
+	lexer::Token last = r.toks.tok(last_tok);
+	return { first.offset, last.offset + last.len };
+}
+
+struct ErrorSpans
+{
+	ParseResult* r;
+	List{Span} spans;
+}
+
+fn bool find_errors(Ast* ast, NodeId id, any ctx)
+{
+	ErrorSpans* e = (ErrorSpans*)ctx.ptr;
+	Node* n = ast.node(id);
+	if (!n.kind.is_error()) return true;
+	e.spans.push(span_of(e.r, n.first_tok, n.last_tok));
+	return false;
+}
+
+// `isz`, `$vacount` and `$vasplat` are single words, found in the tokens: code with them often does not parse. A change
+// is kept only where the changed code parses.
+fn String rewrite_words(String code, DString* notes, int* count)
+{
+	ParseResult old = parser::parse(mem, code);
+	defer old.free();
+	List{Edit} edits;
+	edits.init(tmem);
+	lexer::TokenType before = EOF;
+	for (uint i = 0; i < old.toks.len(); i++)
+	{
+		lexer::Token t = old.toks.tok(i);
+		if (t.type == IDENT && t.text == "isz" && before != DOT) edits.push({ t.offset, t.offset + t.len, "sz", "isz -> sz" });
+		if (t.type == CT_IDENT && t.text == "$vacount") edits.push({ t.offset, t.offset + t.len, "$vaarg.len", "$vacount -> $vaarg.len" });
+		if (t.type == CT_IDENT && t.text == "$vasplat") edits.push({ t.offset, t.offset + t.len, "...$vaarg", "$vasplat -> ...$vaarg" });
+		before = t.type;
+	}
+	if (edits.len() == 0) return code;
+
+	ParseResult fixed = parser::parse(mem, apply(code, edits.array_view()));
+	defer fixed.free();
+	ErrorSpans errors = { .r = &fixed };
+	errors.spans.init(tmem);
+	parser::walk(&fixed.ast, fixed.ast.root, &find_errors, &errors);
+	List{Edit} kept;
+	kept.init(tmem);
+	sz shift = 0;   // how far the edits before this one moved it
+	foreach (e : edits)
+	{
+		sz at = e.start + shift;
+		shift += e.text.len - (e.end - e.start);
+		bool broken = false;
+		foreach (span : errors.spans) if (at >= span.start && at < span.end) broken = true;
+		if (broken) continue;
+		kept.push(e);
+		note(notes, e.what);
+		*count += 1;
+	}
+	return apply(code, kept.array_view());
+}
+
+struct TreeRewrite
+{
+	ParseResult* r;
+	List{Edit} edits;
+	DString* notes;
+	int* count;
+}
+
+// `$sizeof(x)` / `$alignof(x)`: only the text around `x` changes, so what is inside is rewritten on its own.
+fn void rewrite_operator(TreeRewrite* w, Ast* ast, NodeId id)
+{
+	NodeId[] kids = ast.children(id);
+	Node* n = ast.node(id);
+	if (kids.len != 2 || kids[0] == parser::NONE || kids[1] == parser::NONE) return;
+	String name = w.r.toks.text_at(ast.node(kids[0]).tok);
+	if (name != "$sizeof" && name != "$alignof") return;
+	if (n.last_tok < n.tok + 2 || w.r.toks.type_at(n.tok) != LPAREN || w.r.toks.type_at(n.last_tok) != RPAREN) return;
+	Span call = span_of(w.r, n.first_tok, n.last_tok);
+	Span inner = span_of(w.r, n.tok + 1, n.last_tok - 1);
+	String prop = name == "$sizeof" ? "size" : "alignment";
+	// `$sizeof(x)` took a type or an expression; `T::size` needs a type
+	bool is_type = ast.kind(kids[1]).is_type();
+	String what = string::tformat("%s(T) -> T::%s", name, prop);
+	w.edits.push({ call.start, inner.start, is_type ? "" : "$Typeof(", what });
+	w.edits.push({ inner.end, call.end, string::tformat("%s::%s", is_type ? "" : ")", prop), what });
+	note(w.notes, what);
+	*w.count += 1;
+}
+
+// `T.sizeof` and the other type properties: a type on the left is what the parser made of it (`x.max` is a value).
+fn void rewrite_property(TreeRewrite* w, Ast* ast, NodeId id)
+{
+	Node* n = ast.node(id);
+	if (n.lhs == parser::NONE || n.rhs == parser::NONE || !ast.kind(n.lhs).is_type() || w.r.toks.type_at(n.tok) != DOT) return;
+	if (ast.node(n.lhs).last_tok + 1 != n.tok) return;   // `(Foo).sizeof`: the `)` is no part of the type
+	String prop = w.r.toks.text_at(ast.node(n.rhs).tok);
+	foreach (pair : PROPERTY_RENAMES)
+	{
+		if (pair[0] != prop) continue;
+		Span left = span_of(w.r, ast.node(n.lhs).first_tok, ast.node(n.lhs).last_tok);
+		w.edits.push({ left.end, span_of(w.r, n.first_tok, n.last_tok).end, string::tformat("::%s", pair[1]), "" });
+		note(w.notes, string::tformat(".%s -> ::%s", pair[0], pair[1]));
+		*w.count += 1;
+		return;
+	}
+}
+
+// The changes that need to know what the code is. What the parser could not read is left alone.
+fn bool find_old_syntax(Ast* ast, NodeId id, any ctx)
+{
+	TreeRewrite* w = (TreeRewrite*)ctx.ptr;
+	NodeKind kind = ast.kind(id);
+	if (kind.is_error()) return false;
+	if (kind == CALL) rewrite_operator(w, ast, id);
+	if (kind == MEMBER_ACCESS) rewrite_property(w, ast, id);
+	return true;
+}
+
+fn String rewrite_tree(String code, DString* notes, int* count)
+{
+	ParseResult r = parser::parse(mem, code);
+	defer r.free();
+	TreeRewrite w = { .r = &r, .notes = notes, .count = count };
+	w.edits.init(tmem);
+	parser::walk(&r.ast, r.ast.root, &find_old_syntax, &w);
+	return apply(code, w.edits.array_view());
+}
+
 // `return io::EOF?;` -> `return io::EOF~;` (0.8 creates an optional with `~`). Only the exact shape `return`, a name, `?`, `;`
 // outside strings, characters and comments: `return a ? b : c;` never has `?` straight after the name and before `;`.
 fn String fault_returns(String code, int* count)
@@ -378,11 +436,40 @@ fn String fault_returns(String code, int* count)
 	return out.str_view();
 }
 
+// The conditions of `@require` and `@ensure`: each is rewritten as the arguments of a call.
+fn String rewrite_contracts(String code, DString* notes, int* count)
+{
+	const String HEAD = "fn void f() { f(";
+	const String TAIL = "); }";
+	const String RESULT = "retur_";   // `return` is the result in `@ensure`, and a keyword outside the comment
+	ParseResult r = parser::parse(mem, code);
+	defer r.free();
+	List{outline::ContractCode} parts;
+	parts.init(tmem);
+	foreach (t : r.toks.all) if (t.type == CONTRACT) outline::contract_code(code, t.text, &parts);
+	List{Edit} edits;
+	edits.init(tmem);
+	foreach (part : parts)
+	{
+		if (!part.expression) continue;
+		String old = code[part.start:part.end - part.start];
+		String source = string::tformat("%s%s%s", HEAD, old.treplace("return", RESULT), TAIL);
+		String changed = rewrite_tree(rewrite_words(source, notes, count), notes, count);
+		if (changed == source) continue;
+		edits.push({ part.start, part.end, changed[HEAD.len:changed.len - HEAD.len - TAIL.len].treplace(RESULT, "return"), "" });
+	}
+	return apply(code, edits.array_view());
+}
+
+<*
+ Apply the mechanical C3 0.7 -> 0.8 changes outside strings and comments:
+ `T.sizeof` -> `T::size` (also alignof, nameof, max, min), `$sizeof(T)` -> `T::size`, `$alignof(T)`,
+ `isz` -> `sz`, `$vacount` -> `$vaarg.len`, `$vasplat` -> `...$vaarg`.
+ `isz` is not a type in 0.8, so code that uses it does not parse as a whole: it goes first, then the rest is
+ read from the tree of the repaired code. What the parser still cannot read is left alone.
+*>
 fn Rewrite rewrite(String code)
 {
-	if (rewrite_nesting >= MAX_REWRITE_NESTING) return { code, 0, "" };   // `$sizeof($sizeof($sizeof(...` re-enters this function
-	rewrite_nesting++;
-	defer rewrite_nesting--;
 	DString notes = dstring::temp();
 	int total = 0;
 	// `return FAULT?;` does not parse in 0.8 (the tree has no node for it): a text pass, before the tree is read
@@ -393,12 +480,8 @@ fn Rewrite rewrite(String code)
 		note(&notes, "return FAULT?; -> return FAULT~;");
 		total += faults;
 	}
-	for (int pass = 0; pass < 3; pass++)
-	{
-		Rewrite r = rewrite_once(code, &notes);
-		if (r.count == 0) break;
-		code = r.code;
-		total += r.count;
-	}
+	code = rewrite_words(code, &notes, &total);
+	code = rewrite_tree(code, &notes, &total);
+	code = rewrite_contracts(code, &notes, &total);
 	return { code, total, notes.str_view() };
 }
