@@ -7,3 +7,9 @@
 [submodule "deps/mcp.c3l"]
 	path = deps/mcp.c3l
 	url = https://github.com/konimarti/mcp.c3l
+[submodule "deps/parser.c3l"]
+	path = deps/parser.c3l
+	url = https://github.com/konimarti/parser.c3l
+[submodule "deps/lexer.c3l"]
+	path = deps/lexer.c3l
+	url = https://github.com/konimarti/lexer.c3l

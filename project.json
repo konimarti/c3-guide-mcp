@@ -6,7 +6,7 @@
   "sources": ["src/**"],
   "test-sources": ["test/**"],
   "dependency-search-paths": ["deps"],
-  "dependencies": [ "mcp" ],
+  "dependencies": [ "mcp", "parser", "lexer" ],
   "c-sources": [
     "vendor/tree-sitter/lib/src/lib.c",
     "vendor/tree-sitter-c3/src/parser.c",
