@@ -2,7 +2,8 @@ module c3guide::outline;
 import c3guide::compiler;
 import std::io, std::io::file, std::io::path, std::collections::list, std::sort, std::compression::zip;
 import std::encoding::json, std::collections::object;
-import c3guide::ts, c3guide::util, c3guide::context;
+import c3guide::util, c3guide::context;
+import c3::parser, c3::lexer;
 
 const sz MAX_OUTLINE = 6 * 1024;
 const sz MAX_FILES = 400;
@@ -10,17 +11,93 @@ const sz MAX_CONTEXT_FILES = 60;   // a project's imports are in its first files
 const long MAX_ARCHIVE = 32 * 1024 * 1024;
 const long MAX_ARCHIVE_BYTES = 8 * 1024 * 1024;   // all the sources of one archive once inflated: a small .c3l can hold far more
 
-// A top-level declaration the outline lists, by tree-sitter-c3 node type.
-const String[*] DECLARATIONS = {
-	"module_declaration", "func_definition", "func_declaration", "macro_declaration", "struct_declaration", "enum_declaration",
-	"bitstruct_declaration", "alias_declaration", "typedef_declaration", "faultdef_declaration", "attrdef_declaration",
-	"interface_declaration", "constdef_declaration", "const_declaration", "global_declaration",
-};
-
-fn bool is_declaration(String type)
+// The top-level declarations the outline lists.
+fn bool is_declaration(NodeKind kind)
 {
-	foreach (d : DECLARATIONS) if (d == type) return true;
-	return false;
+	switch (kind)
+	{
+		case MODULE:
+		case FN_DECL:
+		case MACRO_DECL:
+		case ATTRMACRO_DECL:
+		case STRUCT_DECL:
+		case UNION_DECL:
+		case BITSTRUCT_DECL:
+		case ENUM_DECL:
+		case INTERFACE_DECL:
+		case TYPEDEF_DECL:
+		case ALIAS_DECL:
+		case CONST_DECL:
+		case GLOBAL_DECL:
+		case FAULTDEF:
+		case ATTRDEF:
+		case CONSTDEF:
+		case CONSTSET:
+			return true;
+		default:
+			return false;
+	}
+}
+
+// The first token of a declaration, with the `extern` and the like that the parser leaves in front of it.
+fn uint declaration_start(TokenList* toks, uint first)
+{
+	for (; first > 0; first--)
+	{
+		lexer::TokenType t = toks.type_at(first - 1);
+		if (t != EXTERN && t != STATIC && t != TLOCAL && t != INLINE) break;
+	}
+	return first;
+}
+
+// Where the header of a declaration ends: before the body of a function, macro, struct, enum..., else after its last token.
+fn sz header_end(ParseResult* r, NodeId id)
+{
+	Node* d = r.ast.node(id);
+	lexer::Token last = r.toks.tok(d.last_tok);
+	sz end = last.offset + last.len;
+	switch (d.kind)
+	{
+		case FN_DECL:
+		case MACRO_DECL:
+			if (d.rhs == parser::NONE) return end;
+			uint after = r.ast.node(d.lhs).last_tok + 1;
+			lexer::TokenType t = r.toks.type_at(after);
+			return r.toks.tok(t == LBRACE || t == IMPLIES ? after : r.ast.node(d.rhs).first_tok).offset;
+		case STRUCT_DECL:
+		case UNION_DECL:
+		case BITSTRUCT_DECL:
+		case ENUM_DECL:
+		case INTERFACE_DECL:
+		case CONSTDEF:
+		case CONSTSET:
+			// the `{` after the name and after whatever the header holds (`: List{int}`, attributes, parameters)
+			uint from = d.tok;
+			foreach (kid : r.ast.children(id))
+			{
+				if (kid == parser::NONE) continue;
+				Node* k = r.ast.node(kid);
+				switch (k.kind)
+				{
+					case MEMBER:
+					case ENUM_CONST:
+					case STRUCT_DECL:
+					case UNION_DECL:
+					case BITSTRUCT_DECL:
+					case FN_DECL:
+						break;
+					default:
+						if (k.last_tok > from) from = k.last_tok;
+				}
+			}
+			for (uint i = from + 1; i <= d.last_tok; i++)
+			{
+				if (r.toks.type_at(i) == LBRACE) return r.toks.tok(i).offset;
+			}
+			return end;
+		default:
+			return end;
+	}
 }
 
 // The first line of a doc comment, without its `<*` / `*>` markers.
@@ -40,38 +117,21 @@ fn String doc_line(String text)
 fn String outline_source(String source, String match = "")
 {
 	String needle = match.to_lower_tcopy();
-	TSParser* parser = ts::ts_parser_new();
-	defer ts::ts_parser_delete(parser);
-	if (!ts::ts_parser_set_language(parser, ts::tree_sitter_c3())) return "  (tree-sitter: language version mismatch)\n";
-	TSTree* tree = ts::ts_parser_parse_string(parser, null, source.ptr, (uint)source.len);
-	defer ts::ts_tree_delete(tree);
-	TSNode root = ts::ts_tree_root_node(tree);
+	ParseResult r = parser::parse(mem, source);
+	defer r.free();
 	DString out = dstring::temp();
-	// the grammar is not always as new as the compiler: say so, instead of listing less without a word
-	bool partial = ts::ts_node_has_error(root);
-	uint count = ts::ts_node_named_child_count(root);
-	for (uint i = 0; i < count; i++)
+	foreach (id : r.ast.children(r.ast.root))
 	{
-		TSNode d = ts::ts_node_named_child(root, i);
-		String type = ts::type_of(d);
-		if (!is_declaration(type)) continue;
-		uint start = ts::ts_node_start_byte(d);
-		uint row = ts::ts_node_start_point(d).row + 1;
+		if (id == parser::NONE) continue;
+		Node* d = r.ast.node(id);
+		if (!is_declaration(d.kind)) continue;
+		uint head = declaration_start(&r.toks, d.first_tok);
+		lexer::Token first = r.toks.tok(head);
+		sz row = first.ln;
 		String doc = "";
-		if (ts::ts_node_named_child_count(d) > 0)
-		{
-			TSNode first = ts::ts_node_named_child(d, 0);
-			if (ts::type_of(first) == "doc_comment")
-			{
-				doc = util::sanitize_utf8(doc_line(ts::node_text(source, first)));
-				start = ts::ts_node_end_byte(first);
-				if (ts::ts_node_named_child_count(d) > 1) row = ts::ts_node_start_point(ts::ts_node_named_child(d, 1)).row + 1;
-			}
-		}
-		TSNode body = ts::ts_node_child_by_field_name(d, "body", 4);
-		uint end = ts::ts_node_is_null(body) ? ts::ts_node_end_byte(d) : ts::ts_node_start_byte(body);
-		String header = source[start:end - start].trim(" \t\r\n;{");
-		if (header.ends_with("=>")) header = header[:header.len - 2].trim_right();   // an expression body: the header stops before it
+		uint contract = r.toks.contract_before(head);
+		if (contract != parser::NO_TOKEN) doc = util::sanitize_utf8(doc_line(r.toks.all[contract].text));
+		String header = source[first.offset:header_end(&r, id) - first.offset].trim(" \t\r\n;{");
 		// one line: runs of whitespace become a single space
 		DString line = dstring::temp();
 		bool space = false;
@@ -84,10 +144,10 @@ fn String outline_source(String source, String match = "")
 		}
 		String shown = util::sanitize_utf8(line.str_view());
 		// a constant's value is rarely what you are looking for, and can be a page long
-		if (type == "const_declaration" || type == "global_declaration") shown = shown[:shown.index_of(" = ") ?? shown.len];
+		if (d.kind == CONST_DECL || d.kind == GLOBAL_DECL) shown = shown[:shown.index_of(" = ") ?? shown.len];
 		if (shown.len > 160) shown = string::tformat("%s...", shown[:util::utf8_boundary(shown, 160)]);
 		if (needle.len > 0 && !shown.to_lower_tcopy().contains(needle)) continue;
-		out.appendf("  %-4d %s", row, shown);
+		out.appendf("  %-4d %s", (int)row, shown);
 		if (doc.len > 0) out.appendf("  -- %s", doc);
 		out.append("\n");
 		if (out.len() >= MAX_OUTLINE)   // a generated file can have a hundred thousand declarations
@@ -96,7 +156,8 @@ fn String outline_source(String source, String match = "")
 			break;
 		}
 	}
-	if (partial) out.append("  (the parser did not accept all of this file: the list may be incomplete)\n");
+	// say so when something was not understood, instead of listing less without a word
+	if (r.has_errors()) out.append("  (the parser did not accept all of this file: the list may be incomplete)\n");
 	return out.str_view();
 }
 
@@ -603,35 +664,203 @@ struct Ref
 	bool decl;
 }
 
-fn bool declares(String parent_type) => parent_type.contains("declaration") || parent_type.contains("definition") || parent_type.contains("header") || parent_type == "enumerator" || parent_type == "struct_member_declaration";
-
-fn void walk_idents(TSNode n, String src, String name, List{Ref}* out, int depth, String parent_type)
+// Notes the tokens (by their place in `toks.all`) that declare a name. Struct members, enum constants, parameters and the
+// bindings of `foreach`, `try` and `catch` are not marked.
+struct Marks
 {
-	String type = ts::type_of(n);
-	uint children = ts::ts_node_child_count(n);
-	if (children == 0)
+	TokenList* toks;
+	bool[] declared;
+}
+
+fn void Marks.mark(&self, uint code_tok)
+{
+	if ((sz)code_tok < self.toks.code.len()) self.declared[self.toks.code[code_tok]] = true;
+}
+
+fn bool mark_declared(Ast* ast, NodeId id, any ctx)
+{
+	Marks* marks = (Marks*)ctx.ptr;
+	Node* n = ast.node(id);
+	switch (n.kind)
 	{
-		if (type.ends_with("ident") && ts::node_text(src, n) == name)
-		{
-			TSPoint at = ts::ts_node_start_point(n);
-			out.push({ at.row, at.column, declares(parent_type) });
-		}
-		return;
+		case FN_DECL:
+		case MACRO_DECL:
+		case STRUCT_DECL:
+		case UNION_DECL:
+		case ENUM_DECL:
+		case INTERFACE_DECL:
+		case TYPEDEF_DECL:
+		case ALIAS_DECL:
+		case CONST_DECL:
+		case ATTRDEF:
+		case ATTRMACRO_DECL:
+		case CONSTDEF:
+		case CONSTSET:
+		case VAR_DECL:
+			marks.mark(n.tok);
+		case BITSTRUCT_DECL:
+			marks.mark(n.tok);
+			foreach (kid : ast.children(id)) if (ast.kind(kid) == MEMBER) marks.mark(ast.node(kid).tok);
+		case GLOBAL_DECL:
+			// the type, the initializer, then the names
+			foreach (i, kid : ast.children(id)) if (i >= 2 && ast.kind(kid) == IDENT) marks.mark(ast.node(kid).tok);
+		case FAULTDEF:
+			foreach (kid : ast.children(id)) if (ast.kind(kid) == IDENT) marks.mark(ast.node(kid).tok);
+		case TRY_EXPR:
+		case CATCH_EXPR:
+			return false;
+		default:
+			break;
 	}
-	if (depth > 300) return;
-	for (uint i = 0; i < children; i++) walk_idents(ts::ts_node_child(n, i), src, name, out, depth + 1, type);
+	return true;
+}
+
+fn bool is_identifier(lexer::TokenType type)
+{
+	switch (type)
+	{
+		case IDENT:
+		case TYPE_IDENT:
+		case CONST_IDENT:
+		case AT_IDENT:
+		case AT_TYPE_IDENT:
+		case AT_CONST_IDENT:
+			return true;
+		default:
+			return false;
+	}
+}
+
+// A piece of C3 code inside a doc comment, as byte offsets in the source.
+struct ContractCode
+{
+	sz start;
+	sz end;
+	bool expression;   // a condition of `@require` / `@ensure`
+}
+
+// The code in a doc comment: the parameter named by `@param`, the conditions of `@require` / `@ensure` and the faults of
+// `@return?`, up to their `:` description. The rest is prose.
+fn void contract_code(String src, String contract, List{ContractCode}* out)
+{
+	if (contract.len < 4) return;
+	ContractLexer contracts;
+	contracts.init(contract);
+	bool line_start = true;
+	bool code = false;    // the tokens here are C3, not words
+	bool param = false;   // `@param`: the name only
+	bool expression = false;
+	bool open = false;    // the last entry of `out` is still growing
+	int depth = 0;        // brackets
+	int ternaries = 0;    // `a ? b : c`: that `:` starts no description
+	while (try t = contracts.next())
+	{
+		if (t.type == EOL)
+		{
+			line_start = true;
+			continue;
+		}
+		if (line_start && t.type == AT_IDENT)
+		{
+			line_start = false;
+			param = t.text == "@param";
+			expression = t.text == "@require" || t.text == "@ensure";
+			code = param || expression;
+			open = false;
+			depth = 0;
+			ternaries = 0;
+			if (t.text == "@return")
+			{
+				if (try q = contracts.next())
+				{
+					code = q.type == QUESTION;
+					line_start = q.type == EOL;
+				}
+			}
+			continue;
+		}
+		line_start = false;
+		if (!code) continue;
+		switch (t.type)
+		{
+			case LPAREN:
+			case LBRACKET:
+			case LBRACE:
+				depth++;
+			case RPAREN:
+			case RBRACKET:
+			case RBRACE:
+				depth--;
+			case QUESTION:
+			case CT_TERNARY:
+				if (expression && depth <= 0) ternaries++;
+			case COLON:
+				if (depth <= 0 && ternaries-- <= 0) code = false;
+			default:
+				break;
+		}
+		if (!code || (param && (depth > 0 || !is_identifier(t.type)))) continue;   // `[&in]` comes before the name
+		sz start = (sz)((iptr)t.text.ptr - (iptr)src.ptr);
+		if (!open)
+		{
+			out.push({ start, start + t.text.len, expression });
+			open = true;
+		}
+		(*out)[out.len() - 1].end = start + t.text.len;
+		if (param) code = false;
+	}
+}
+
+// The uses of `name` in the code of a doc comment.
+fn void refs_in_contract(String src, String contract, String name, List{sz}* at)
+{
+	if (!contract.contains(name)) return;
+	List{ContractCode} parts;
+	parts.init(mem);
+	defer parts.free();
+	contract_code(src, contract, &parts);
+	foreach (part : parts)
+	{
+		lexer::Lexer lex;
+		lex.init(src[part.start:part.end - part.start]);
+		while (try t = lex.next())
+		{
+			if (is_identifier(t.type) && t.text == name) at.push(part.start + t.offset);
+		}
+	}
 }
 
 // The uses of `name` in one source: row, whether it is a declaration.
 fn void refs_in(String src, String name, List{Ref}* out)
 {
 	if (!src.contains(name)) return;
-	TSParser* parser = ts::ts_parser_new();
-	defer ts::ts_parser_delete(parser);
-	if (!ts::ts_parser_set_language(parser, ts::tree_sitter_c3())) return;
-	TSTree* tree = ts::ts_parser_parse_string(parser, null, src.ptr, (uint)src.len);
-	defer ts::ts_tree_delete(tree);
-	walk_idents(ts::ts_tree_root_node(tree), src, name, out, 0, "");
+	ParseResult r = parser::parse(mem, src);
+	defer r.free();
+	Marks marks = { &r.toks, mem::new_array(bool, r.toks.all.len() + 1) };
+	defer mem::free(marks.declared);
+	parser::walk(&r.ast, r.ast.root, &mark_declared, &marks);
+	uint row = 0;
+	sz line = 0;   // where line `row` starts
+	sz scanned = 0;
+	List{sz} at;   // byte offsets of the uses in one token
+	at.init(mem);
+	defer at.free();
+	foreach (i, t : r.toks.all)
+	{
+		at.clear();
+		if (t.type == CONTRACT) { refs_in_contract(src, t.text, name, &at); }
+		else if (is_identifier(t.type) && t.text == name) { at.push(t.offset); }
+		foreach (offset : at)
+		{
+			for (; scanned < offset; scanned++)
+			{
+				if (src[scanned] != '\n') continue;
+				row++;
+				line = scanned + 1;
+			}
+			out.push({ row, (uint)(offset - line), marks.declared[i] });
+		}
+	}
 }
 
 struct RefState
@@ -746,7 +975,7 @@ fn void refs_entry(ZipArchive* z, ZipEntry* e, String shown, String name, RefSta
 	refs_emit(st, string::tformat("%s!/%s", shown, util::sanitize_utf8(e.name)), (String)data, name);
 }
 
-// Where `query` (an identifier, `Type.name` and `mod::name` search the last part) is used, as the grammar sees it: strings
+// Where `query` (an identifier, `Type.name` and `mod::name` search the last part) is used, as the lexer sees it: strings
 // and comments are not uses. `root_arg`: the project (default the session's); stdlib: the installed standard library.
 fn String refs_reply(String query, String root_arg, bool stdlib, int limit, String rename_to = "")
 {

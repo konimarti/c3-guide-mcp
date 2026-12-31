@@ -172,14 +172,6 @@ fn void the_grammar_parses_the_stdlib_of_the_c3c_it_targets() @test
 	}
 }
 
-fn void the_known_unparsed_construct_is_still_unparsed() @test
-{
-	// without C3_DIR: the entry in KNOWN_UNPARSED is only right while this is incomplete
-	assert(outline::outline_source(KNOWN_CONSTRUCT).contains("may be incomplete"), "the grammar parses `$featdef` now: remove the files with it from KNOWN_UNPARSED");
-	assert(!outline::outline_source("macro int f() => $feat(WIN32 & X86_64);\nfn void after() {}\n").contains("incomplete"), "`$feat(A & B)` parses since tree-sitter-c3 v0.13.1");
-	assert(!outline::outline_source("macro int f() => $feat(WIN32);\nfn void after() {}\n").contains("incomplete"), "the plain form must parse");
-}
-
 fn void a_file_the_grammar_rejects_is_marked_incomplete() @test
 {
 	String o = outline::outline_source("fn void ok() {}\nfn void broken( {{{ ;;; @@@\nfn void after() {}\n");
@@ -534,9 +526,19 @@ fn void sources_without_a_src_folder_are_the_only_ones_scanned() @test
 	assert(outline::refs_reply("should_not_be_found", root, false, 10).contains("is not used"));
 }
 
-fn void a_file_with_a_featdef_keeps_its_other_declarations() @test
+fn void a_file_with_a_featdef_lists_all_its_declarations() @test
 {
-	// tree-sitter-c3 has no `$featdef`: the line is skipped, the declarations around it are still listed and marked incomplete
-	String o = outline::outline_source("module m;\nfn void before() {}\n<* a flag *>\n$featdef MY_FLAG;\nfn void after() {}\n");
-	assert(o.contains("before()") && o.contains("after()") && o.contains("may be incomplete"), "%s", o);
+	String o = outline::outline_source("module m;\nfn void before() {}\n<* a flag *>\n$featdef MY_FLAG;\n$featdef BOTH = MY_FLAG | WIN32;\nmacro int f() => $feat(WIN32 & X86_64);\nfn void after() {}\n");
+	assert(o.contains("before()") && o.contains("macro int f()") && o.contains("after()") && !o.contains("incomplete"), "%s", o);
+}
+
+fn void only_the_declared_names_are_marked_as_declarations() @test
+{
+	Path dir = project_dir();
+	defer (void)path::rmtree(dir);
+	String root = (String)dir;
+	file::save(string::tformat("%s/marks.c3", root), "module marks;\nint a = seed;\nattrmacro @Seed(seed) = @tag(\"s\", seed);\n")!!;
+	String file = string::tformat("%s/marks.c3", root);
+	assert(!outline::refs_reply("seed", file, false, 10).contains("[declaration]"), "an initializer is not a declaration");
+	assert(outline::refs_reply("@Seed", file, false, 10).contains("[declaration]"), "an attrmacro is one");
 }
