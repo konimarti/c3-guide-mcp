@@ -525,3 +525,11 @@ fn void a_broken_type_body_stays_out_of_the_header() @test
 	String o = outline::outline_source("struct Foo { @@@; int x; }\nstruct Bar (Baz) @packed { int x @@@; }\n");
 	assert(o.contains("struct Foo\n") && o.contains("struct Bar (Baz) @packed\n"), "%s", o);
 }
+
+fn void every_declaration_kind_has_its_name() @test
+{
+	assert(outline::declared_name("constset Mode : inline uint") == "Mode");
+	assert(outline::declared_name("attrmacro @Tagged(k) = @tag(\"k\", k)") == "@Tagged");
+	assert(outline::declared_name("excuse INVALID_PARAMS, BAD_STATE") == "INVALID_PARAMS, BAD_STATE");
+	assert(outline::declared_name("excuse { AA, BB }") == "AA, BB");
+}

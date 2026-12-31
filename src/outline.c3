@@ -380,8 +380,8 @@ fn String declared_name(String header)
 		}
 		return h[start:end - start];
 	}
-	if (kw == "faultdef") return h["faultdef".len..].trim(" ;");
-	if (kw == "struct" || kw == "enum" || kw == "bitstruct" || kw == "union" || kw == "alias" || kw == "interface" || kw == "typedef" || kw == "distinct" || kw == "attrdef" || kw == "constdef")
+	if (kw == "faultdef" || kw == "excuse") return h[kw.len..].trim(" {};");
+	if (kw == "struct" || kw == "enum" || kw == "bitstruct" || kw == "union" || kw == "alias" || kw == "interface" || kw == "typedef" || kw == "distinct" || kw == "attrdef" || kw == "attrmacro" || kw == "constdef" || kw == "constset")
 	{
 		String rest = h[kw.len..].trim();
 		sz stop = rest.len;
