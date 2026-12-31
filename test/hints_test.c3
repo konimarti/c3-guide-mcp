@@ -71,3 +71,9 @@ fn void every_way_to_declare_a_name_called_isz_keeps_it() @test
 	hints::Rewrite t = hints::rewrite("isz a, b;\nstruct Ss { isz c, d; }\nfn void f() { for (isz i = 0; i < 1; i++) {} }");
 	assert(t.code == "sz a, b;\nstruct Ss { sz c, d; }\nfn void f() { for (sz i = 0; i < 1; i++) {} }", "the type: %s", t.code);
 }
+
+fn void a_name_like_the_stand_in_for_return_is_kept() @test
+{
+	hints::Rewrite r = hints::rewrite("<* @ensure retur_ok && return < int.max && retur__ *>\nfn int f(bool retur_ok) => 1;");
+	assert(r.code.contains("@ensure retur_ok && return < int::max && retur__ *>"), "%s", r.code);
+}

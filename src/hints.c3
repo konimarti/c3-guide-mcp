@@ -474,7 +474,6 @@ fn String rewrite_contracts(String code, DString* notes, int* count)
 {
 	const String HEAD = "fn void f() { f(";
 	const String TAIL = "); }";
-	const String RESULT = "retur_";   // `return` is the result in `@ensure`, and a keyword outside the comment
 	ParseResult r = parser::parse(mem, code);
 	defer r.free();
 	bool isz_is_a_name = declares_isz(&r);
@@ -487,10 +486,13 @@ fn String rewrite_contracts(String code, DString* notes, int* count)
 	{
 		if (!part.expression) continue;
 		String old = code[part.start:part.end - part.start];
-		String source = string::tformat("%s%s%s", HEAD, old.treplace("return", RESULT), TAIL);
+		// `return` is the result in `@ensure` and a keyword outside the comment: it stands in as a name `old` does not have
+		String result = "retur_";
+		while (old.contains(result)) result = string::tformat("%s_", result);
+		String source = string::tformat("%s%s%s", HEAD, old.treplace("return", result), TAIL);
 		String changed = rewrite_tree(rewrite_words(source, isz_is_a_name, notes, count), notes, count);
 		if (changed == source) continue;
-		edits.push({ part.start, part.end, changed[HEAD.len:changed.len - HEAD.len - TAIL.len].treplace(RESULT, "return"), "" });
+		edits.push({ part.start, part.end, changed[HEAD.len:changed.len - HEAD.len - TAIL.len].treplace(result, "return"), "" });
 	}
 	return apply(code, edits.array_view());
 }
