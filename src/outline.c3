@@ -77,18 +77,9 @@ fn sz header_end(ParseResult* r, NodeId id)
 			{
 				if (kid == parser::NONE) continue;
 				Node* k = r.ast.node(kid);
-				switch (k.kind)
-				{
-					case MEMBER:
-					case ENUM_CONST:
-					case STRUCT_DECL:
-					case UNION_DECL:
-					case BITSTRUCT_DECL:
-					case FN_DECL:
-						break;
-					default:
-						if (k.last_tok > from) from = k.last_tok;
-				}
+				// only what a header can hold: anything else, an error included, is part of the body
+				bool header = k.kind.is_type() || k.kind == ATTR || k.kind == PARAM || k.kind == IDENT || k.kind == GENERIC_EXTEND;
+				if (header && k.last_tok > from) from = k.last_tok;
 			}
 			for (uint i = from + 1; i <= d.last_tok; i++)
 			{

@@ -519,3 +519,9 @@ fn void an_unterminated_contract_marks_the_outline_incomplete() @test
 	assert(outline::outline_source("<* @require x < 1\nfn void f(int x) {}\n").contains("incomplete"), "contract");
 	assert(!outline::outline_source("fn void f() {}\n/* open\nfn void g() {}\n").contains("incomplete"), "c3c accepts an open block comment");
 }
+
+fn void a_broken_type_body_stays_out_of_the_header() @test
+{
+	String o = outline::outline_source("struct Foo { @@@; int x; }\nstruct Bar (Baz) @packed { int x @@@; }\n");
+	assert(o.contains("struct Foo\n") && o.contains("struct Bar (Baz) @packed\n"), "%s", o);
+}
