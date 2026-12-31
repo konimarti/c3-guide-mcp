@@ -4,13 +4,13 @@ For people who change or release the server. Users: see the [README](../README.m
 
 ## How it works
 
-- Modules import only earlier layers: `util`, `corpus`, `context`, `ts`, `sources` → `proc` → `compiler` → `guard`, `format` → `search`, `outline` → `hints` → `check` → `live` → `tools` → `doctor` → `main`.
+- Modules import only earlier layers: `util`, `corpus`, `context`, `sources` → `proc` → `compiler` → `guard`, `format` → `search`, `outline` → `hints` → `check` → `live` → `tools` → `doctor` → `main`.
 - The docs are a snapshot of one c3c release in `data/corpus.dat`, embedded in the binary and built by `scripts/gen_corpus.py`.
 - Search scans every entry with BM25 in a few milliseconds, so there is no index to keep in sync.
 - `src/context.c3` remembers the last project and the modules the session uses, and ranks their names higher.
 - When the installed c3c is another release, `src/live.c3` reads its standard library once (about 0.2 s) and replaces the snapshot's symbols.
 - `src/live.c3` is a port of `symbols()` in `scripts/gen_corpus.py`: change one, change the other (`test/live_test.c3` compares them).
-- Project lookups and `c3_refs` read source with the vendored tree-sitter grammar, so comments and strings are not uses.
+- Project lookups and `c3_refs` read source with `deps/parser.c3l` and its lexer, so comments and strings are not uses.
 - `src/doctor.c3` holds one table of where each client keeps its files (`SPECS`, with the source of each location and the unconfirmed ones marked); a new client is a row there. `--doctor` only reads.
 - Enum and constset members are records of kind `member`, written identically by `scripts/gen_corpus.py` and `src/live.c3`, and take no part in `c3_search`.
 - A description whose words name the language (`LANGUAGE_WORDS` in `src/tools.c3`, general C3 vocabulary) and whose library matches are weak and the manual's better is answered with the manual's sections, as `c3_search`.
@@ -28,13 +28,11 @@ For people who change or release the server. Users: see the [README](../README.m
 | Piece | Where | Update |
 |---|---|---|
 | docs snapshot, synonyms | `data/` | `python3 scripts/gen_corpus.py /path/to/c3`, then `python3 scripts/update_synonyms.py` |
-| C3 grammar | `vendor/tree-sitter-c3` (submodule) | `python3 scripts/update_treesitter.py grammar [TAG]`, commit the pointer |
-| tree-sitter runtime | `vendor/tree-sitter` (submodule) | `python3 scripts/update_treesitter.py runtime [TAG]`, commit the pointer |
+| C3 parser and lexer | `deps/parser.c3l`, `deps/lexer.c3l` (submodules) | check out the new parser commit and the lexer commit its `c3l.lock` pins, commit both pointers |
 
 - Bump `C3C_VERSION` in `ci.yml` and `release.yml`; `sh test/version_check.sh` checks they agree.
 - The version lives only in `project.json` (read as `env::PROJECT_VERSION`); change it only with the maintainer's OK.
-- `C3_DIR=/path/to/c3 c3c test c3-guide-mcp` fails if the grammar cannot parse a file of that standard library.
-- Files the grammar cannot parse yet are listed in `KNOWN_UNPARSED` in `test/outline_test.c3`; delete an entry when it parses.
+- `C3_DIR=/path/to/c3 c3c test c3-guide-mcp` fails if the parser cannot read a file of that standard library.
 - Manual examples the compiler contradicts are corrected by `ERRATA` in `scripts/gen_corpus.py`; what the compiler has and the manual does not name (`$featdef` in 0.8.7) is added by `MISSING_IN_MANUAL` there, until the manual names it.
 
 ## Recipes
@@ -55,7 +53,7 @@ python3 test/corpus_test.py /path/to/c3    # snapshot matches the c3c install
 sh test/version_check.sh                   # version and CI pins
 ```
 
-- Without `C3_DIR` the grammar and live-docs tests are skipped; CI sets it.
+- Without `C3_DIR` the parser and live-docs tests are skipped; CI sets it.
 
 ## Where the advice is written
 

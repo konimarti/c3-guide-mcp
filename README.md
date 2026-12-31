@@ -69,7 +69,7 @@ env = { C3C = "/path/to/c3c" }
 
 ## Build from source
 
-You need [c3c](https://github.com/c3lang/c3c) 0.8.7 and a C compiler:
+You need [c3c](https://github.com/c3lang/c3c) 0.8.7 and what it links with (`cc` on Linux); no C code is compiled:
 
 ```
 git clone --recurse-submodules https://github.com/konimarti/c3-guide-mcp

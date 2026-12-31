@@ -132,7 +132,7 @@ fn void the_parser_reads_the_stdlib_of_the_installed_c3c() @test
 	assert(bad.len == 0, "%d stdlib files do not parse with deps/parser.c3l: it has not caught up with this c3c (see docs/MAINTAINING.md).\n%s", bad.len, list.str_view());
 }
 
-fn void a_file_the_grammar_rejects_is_marked_incomplete() @test
+fn void a_file_the_parser_rejects_is_marked_incomplete() @test
 {
 	String o = outline::outline_source("fn void ok() {}\nfn void broken( {{{ ;;; @@@\nfn void after() {}\n");
 	assert(o.contains("may be incomplete") && o.contains("fn void ok()"), "%s", o);
